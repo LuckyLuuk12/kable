@@ -3,7 +3,7 @@ import { app, error, Icon, type KableProfile, type KableProject, type ProjectTyp
 import { untrack } from "svelte";
 import InstalledProjectCard from "./InstalledProjectCard.svelte";
 
-type SortOrder = "name-asc" | "name-desc" | "downloads-desc" | "downloads-asc" | "followers-desc" | "followers-asc";
+type SortOrder = "installation-asc" | "installation-desc" | "name-asc" | "name-desc" | "downloads-desc" | "downloads-asc" | "followers-desc" | "followers-asc";
 
 type ProjectMetadata = {
   title?: string;
@@ -31,7 +31,7 @@ let loading = $derived(app.projectsService.loading);
 
 let searchInput = $state("");
 let debouncedQuery = $state("");
-let sortOrder = $state<SortOrder>("name-asc");
+let sortOrder = $state<SortOrder>("installation-desc");
 
 let enabledOpen = $state(true);
 let disabledOpen = $state(true);
@@ -157,6 +157,25 @@ function hasUpdate(project: KableProject): boolean {
   return updateKeys.has(updateKey(project));
 }
 
+function getProfileProjectFilenames(selectedProfile: KableProfile, enabled: boolean): string[] {
+  const projectSettings = (() => {
+    switch (projectType) {
+      case "mod":
+        return selectedProfile.settings.mods;
+      case "resourcepack":
+        return selectedProfile.settings.resourcepacks;
+      case "shader":
+        return selectedProfile.settings.shaders;
+      default:
+        return null;
+    }
+  })();
+
+  if (!projectSettings) return [];
+
+  return enabled ? projectSettings.enabled : projectSettings.disabled;
+}
+
 $effect(() => {
   const value = searchInput;
 
@@ -210,7 +229,6 @@ async function toggleProject(project: KableProject, nextEnabled: boolean): Promi
     await app.projectsService.toggle(selectedProfile, project);
   } catch (err) {
     error(`[InstalledProjects] Failed to toggle project ${projectId(project)}`, err);
-
     throw err;
   } finally {
     const nextOptimistic = { ...optimisticEnabledById };
@@ -250,25 +268,77 @@ let matchingProjects = $derived.by(() => {
     .map((item) => item.project);
 });
 
-function sortProjects(list: KableProject[]): KableProject[] {
+function sortProjects(list: KableProject[], enabled: boolean): KableProject[] {
   const sorted = [...list];
 
   switch (sortOrder) {
+    case "installation-asc":
+    case "installation-desc": {
+      if (!profile) return sorted;
+
+      const filenames = getProfileProjectFilenames(profile, enabled);
+      const filenamePositions = new Map<string, number>();
+
+      filenames.forEach((filename, index) => {
+        if (!filenamePositions.has(filename)) {
+          filenamePositions.set(filename, index);
+        }
+      });
+
+      const ascending = sortOrder === "installation-asc";
+
+      return sorted
+        .map((project, originalIndex) => ({
+          project,
+          originalIndex,
+          position: filenamePositions.get(project.filename),
+        }))
+        .sort((a, b) => {
+          const aPosition = a.position;
+          const bPosition = b.position;
+
+          const aMissing = aPosition === undefined;
+          const bMissing = bPosition === undefined;
+
+          if (aMissing && bMissing) {
+            return a.originalIndex - b.originalIndex;
+          }
+
+          if (aMissing) {
+            return ascending ? -1 : 1;
+          }
+
+          if (bMissing) {
+            return ascending ? 1 : -1;
+          }
+
+          const difference = aPosition - bPosition;
+
+          return ascending ? difference : -difference;
+        })
+        .map((item) => item.project);
+    }
+
     case "name-asc":
       sorted.sort(compareNames);
       break;
+
     case "name-desc":
       sorted.sort((a, b) => compareNames(b, a));
       break;
+
     case "downloads-desc":
       sorted.sort((a, b) => downloads(b) - downloads(a));
       break;
+
     case "downloads-asc":
       sorted.sort((a, b) => downloads(a) - downloads(b));
       break;
+
     case "followers-desc":
       sorted.sort((a, b) => followers(b) - followers(a));
       break;
+
     case "followers-asc":
       sorted.sort((a, b) => followers(a) - followers(b));
       break;
@@ -277,9 +347,19 @@ function sortProjects(list: KableProject[]): KableProject[] {
   return sorted;
 }
 
-let enabledProjects = $derived(sortProjects(matchingProjects.filter((project) => isProjectEnabled(project))));
+let enabledProjects = $derived(
+  sortProjects(
+    matchingProjects.filter((project) => isProjectEnabled(project)),
+    true,
+  ),
+);
 
-let disabledProjects = $derived(sortProjects(matchingProjects.filter((project) => !isProjectEnabled(project))));
+let disabledProjects = $derived(
+  sortProjects(
+    matchingProjects.filter((project) => !isProjectEnabled(project)),
+    false,
+  ),
+);
 
 let projectLabel = $derived(projectType === "mod" ? "mods" : projectType === "resourcepack" ? "resource packs" : projectType === "shader" ? "shaders" : "modpacks");
 </script>
@@ -310,6 +390,8 @@ let projectLabel = $derived(projectType === "mod" ? "mods" : projectType === "re
         <label for="installed-project-sort">Sort by</label>
 
         <select id="installed-project-sort" bind:value={sortOrder}>
+          <option value="installation-asc">Installation order (oldest first)</option>
+          <option value="installation-desc">Installation order (newest first)</option>
           <option value="name-asc">Name (A–Z)</option>
           <option value="name-desc">Name (Z–A)</option>
           <option value="downloads-desc">Downloads (most first)</option>
