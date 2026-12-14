@@ -129,6 +129,8 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             api::get_max_ram,
             api::open_developer_settings,
             api::is_dev,
+            api::minimize_to_tray,
+            api::restore_from_tray,
             // #endregion System
             // #region Updater
             api::check_launcher_updates,

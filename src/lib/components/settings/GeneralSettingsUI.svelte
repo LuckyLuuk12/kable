@@ -59,6 +59,13 @@ function getActionValue(event: Event): OnGameAction {
   }
 }
 
+/** The `<select>`/radio value for an action: page name for `{ open }`, otherwise the action itself. */
+function actionKey(action: OnGameAction | undefined): string {
+  if (action === undefined) return "nothing";
+  // Older settings stored page names with an "open_" prefix.
+  return typeof action === "object" ? action.open.replace(/^open_/, "") : action;
+}
+
 function getUpdateDetectionValue(event: Event): UpdateDetection {
   const value = (event.currentTarget as HTMLSelectElement).value;
 
@@ -148,7 +155,7 @@ onMount(() => {
               <input
                 type="radio"
                 name="on-game-close"
-                checked={JSON.stringify(app.customizationService.settings?.general?.on_game_close) === JSON.stringify({ open: "logs" })}
+                checked={actionKey(app.customizationService.settings?.general?.on_game_close) === "logs"}
                 onchange={(event) => updateSetting("on_game_close", getActionValue(event))}
                 value="logs"
               />
@@ -159,7 +166,7 @@ onMount(() => {
               <input
                 type="radio"
                 name="on-game-close"
-                checked={JSON.stringify(app.customizationService.settings?.general?.on_game_close) === JSON.stringify({ open: "home" })}
+                checked={actionKey(app.customizationService.settings?.general?.on_game_close) === "home"}
                 onchange={(event) => updateSetting("on_game_close", getActionValue(event))}
                 value="home"
               />
@@ -224,11 +231,11 @@ onMount(() => {
         {:else}
           <select
             id="on-game-close"
-            value={JSON.stringify(app.customizationService.settings?.general?.on_game_close)}
+            value={actionKey(app.customizationService.settings?.general?.on_game_close)}
             onchange={(event) => updateSetting("on_game_close", getActionValue(event))}
           >
-            <option value={JSON.stringify({ open: "logs" })}>Open Logs</option>
-            <option value={JSON.stringify({ open: "home" })}>Open Home</option>
+            <option value="logs">Open Logs</option>
+            <option value="home">Open Home</option>
             <option value="exit">Exit Application</option>
             <option value="minimize">Minimize</option>
             <option value="minimize_to_tray">Minimize to Tray</option>
@@ -263,7 +270,7 @@ onMount(() => {
               <input
                 type="radio"
                 name="on-game-crash"
-                checked={JSON.stringify(app.customizationService.settings?.general?.on_game_crash) === JSON.stringify({ open: "logs" })}
+                checked={actionKey(app.customizationService.settings?.general?.on_game_crash) === "logs"}
                 onchange={(event) => updateSetting("on_game_crash", getActionValue(event))}
                 value="logs"
               />
@@ -274,7 +281,7 @@ onMount(() => {
               <input
                 type="radio"
                 name="on-game-crash"
-                checked={JSON.stringify(app.customizationService.settings?.general?.on_game_crash) === JSON.stringify({ open: "home" })}
+                checked={actionKey(app.customizationService.settings?.general?.on_game_crash) === "home"}
                 onchange={(event) => updateSetting("on_game_crash", getActionValue(event))}
                 value="home"
               />
@@ -339,12 +346,12 @@ onMount(() => {
         {:else}
           <select
             id="on-game-crash"
-            value={JSON.stringify(app.customizationService.settings?.general?.on_game_crash)}
+            value={actionKey(app.customizationService.settings?.general?.on_game_crash)}
             onchange={(event) => updateSetting("on_game_crash", getActionValue(event))}
           >
             <option value="restart">Restart Game</option>
-            <option value={JSON.stringify({ open: "logs" })}>Open Logs</option>
-            <option value={JSON.stringify({ open: "home" })}>Open Home</option>
+            <option value="logs">Open Logs</option>
+            <option value="home">Open Home</option>
             <option value="exit">Exit Application</option>
             <option value="minimize">Minimize</option>
             <option value="minimize_to_tray">Minimize to Tray</option>
@@ -391,7 +398,7 @@ onMount(() => {
               <input
                 type="radio"
                 name="on-game-launch"
-                checked={JSON.stringify(app.customizationService.settings?.general?.on_game_launch) === JSON.stringify({ open: "logs" })}
+                checked={actionKey(app.customizationService.settings?.general?.on_game_launch) === "logs"}
                 onchange={(event) => updateSetting("on_game_launch", getActionValue(event))}
                 value="logs"
               />
@@ -434,12 +441,12 @@ onMount(() => {
         {:else}
           <select
             id="on-game-launch"
-            value={JSON.stringify(app.customizationService.settings?.general?.on_game_launch)}
+            value={actionKey(app.customizationService.settings?.general?.on_game_launch)}
             onchange={(event) => updateSetting("on_game_launch", getActionValue(event))}
           >
             <option value="nothing">Keep Application Open</option>
             <option value="exit">Exit Application</option>
-            <option value={JSON.stringify({ open: "logs" })}>Open Logs</option>
+            <option value="logs">Open Logs</option>
             <option value="minimize">Minimize</option>
             <option value="minimize_to_tray">Minimize to Tray</option>
             <option value="ask">Ask</option>

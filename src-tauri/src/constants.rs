@@ -70,6 +70,7 @@ pub const CUSTOM_SKINS_FILE: &str = "launcher_custom_skins.json";
 pub const PENDING_UPDATE_FILE: &str = "pending_update.json";
 pub const KABLE_ACCOUNTS_FILE: &str = "kable_accounts.json";
 pub const KABLE_PROFILES_FILE: &str = "kable_profiles.json";
+pub const UNRESOLVABLE_LAUNCHER_PROFILES_FILE: &str = "unresolvable_launcher_profiles.json";
 pub const MODRINTH_CACHE_FILE: &str = "modrinth_cache.json";
 pub const MODRINTH_VERSIONS_CACHE_FILE: &str = "modrinth_versions_cache.json";
 pub const ALLOWED_SYMLINKS_FILE: &str = "allowed_symlinks.txt";

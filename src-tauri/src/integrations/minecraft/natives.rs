@@ -130,6 +130,11 @@ impl NativeResolver {
 
             let out_path = target_dir.join(relative_path);
 
+            // Natives are extracted per version and reused across launches.
+            if std::fs::metadata(&out_path).is_ok_and(|metadata| metadata.is_file() && metadata.len() == entry.size()) {
+                continue;
+            }
+
             if let Some(parent) = out_path.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create native directory {}: {e}", parent.display()))?;
             }

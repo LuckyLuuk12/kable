@@ -231,32 +231,46 @@ async fn get_forge_versions() -> Result<Versions, String> {
     let response = reqwest::get(loader_manifest_url(LoaderKind::Forge)?).await.map_err(|e| e.to_string())?;
     let manifest: Value = response.json().await.map_err(|e| e.to_string())?;
 
+    // The top level maps Minecraft versions directly to their Forge artifact versions,
+    // e.g. {"1.16.5": ["1.16.5-36.2.35", ...]}. There is no "versions" wrapper.
+    let mc_versions = manifest.as_object().ok_or_else(|| "Forge maven metadata is not a JSON object".to_string())?;
+
     let mut versions = Vec::new();
-    if let Some(mc_versions) = manifest.get("versions").and_then(|v| v.as_object()) {
-        for (mc_version, forge_versions) in mc_versions {
-            if let Some(forge_versions) = forge_versions.as_array() {
-                for forge_version in forge_versions {
-                    if let Some(forge_version_str) = forge_version.as_str() {
-                        versions.push(ProfileVersion {
-                            id: format!("{}-forge-{}", mc_version, forge_version_str),
-                            display_name: format!("Forge {} for Minecraft {}", forge_version_str, mc_version),
-                            loader: LoaderKind::Forge,
-                            minecraft_version: Some(mc_version.to_string()),
-                            loader_version: Some(forge_version_str.to_string()),
-                            version_type: None,
-                            stable: None,
-                            release_time: None,
-                            updated_time: None,
-                            url: None,
-                            sha1: None,
-                            compliance_level: None,
-                            // I don't recommend forge nor neoforge so we just default to false here..
-                            recommended: Some(false),
-                        });
-                    }
+    for (mc_version, forge_versions) in mc_versions {
+        if let Some(forge_versions) = forge_versions.as_array() {
+            for forge_version in forge_versions {
+                if let Some(artifact_version) = forge_version.as_str() {
+                    // Artifact versions are prefixed with the Minecraft version; the loader
+                    // version is the remainder (the installer URL re-adds the prefix).
+                    let forge_version_str = artifact_version
+                        .strip_prefix(mc_version.as_str())
+                        .and_then(|rest| rest.strip_prefix('-'))
+                        .unwrap_or(artifact_version);
+
+                    versions.push(ProfileVersion {
+                        id: format!("{}-forge-{}", mc_version, forge_version_str),
+                        display_name: format!("Forge {} for Minecraft {}", forge_version_str, mc_version),
+                        loader: LoaderKind::Forge,
+                        minecraft_version: Some(mc_version.to_string()),
+                        loader_version: Some(forge_version_str.to_string()),
+                        version_type: None,
+                        stable: None,
+                        release_time: None,
+                        updated_time: None,
+                        url: None,
+                        sha1: None,
+                        compliance_level: None,
+                        // I don't recommend forge nor neoforge so we just default to false here..
+                        recommended: Some(false),
+                    });
                 }
             }
         }
+    }
+
+    // Errors are not cached; an empty list would be cached for a week.
+    if versions.is_empty() {
+        return Err("Forge maven metadata contained no versions".to_string());
     }
 
     Ok(Versions(versions))

@@ -15,6 +15,7 @@ export * from "./worlds";
 export { default as AdvertisementBanner } from "./AdvertisementBanner.svelte";
 export { default as AutoUpdater } from "./AutoUpdater.svelte";
 export { default as Icon } from "./Icon.svelte";
+export { default as GameActionModal } from "./GameActionModal.svelte";
 export { default as Image } from "./Image.svelte";
 export { default as UpdateModal } from "./UpdateModal.svelte";
 

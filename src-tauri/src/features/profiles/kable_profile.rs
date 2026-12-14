@@ -1,4 +1,4 @@
-use crate::constants::KABLE_PROFILES_FILE;
+use crate::constants::{KABLE_PROFILES_FILE, UNRESOLVABLE_LAUNCHER_PROFILES_FILE};
 use crate::integrations::loaders::{get_versions, get_versions_of};
 use crate::integrations::minecraft::profiles::parse_launcher_profiles;
 use crate::system::cache::invalidate_no_args;
@@ -16,6 +16,55 @@ use std::time::{Duration, Instant};
 const LATEST_VERSION_REFRESH_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
 static LAST_LATEST_VERSION_REFRESH: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How long an official launcher profile with an unknown version is skipped before
+/// the version catalog is consulted for it again. Matches the loader catalog cache TTL.
+const UNRESOLVABLE_PROFILE_RETRY_SECS: i64 = 7 * 24 * 60 * 60;
+
+/// An official launcher profile that could not be imported because its version is not
+/// in any loader catalog (e.g. OptiFine or other custom versions).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct UnresolvableLauncherProfile {
+    /// The profile's `lastVersionId` when it was checked; a change triggers a retry.
+    last_version_id: Option<String>,
+    /// Unix timestamp (seconds) of the last check.
+    checked_at: i64,
+}
+
+type UnresolvableLauncherProfiles = HashMap<String, UnresolvableLauncherProfile>;
+
+impl UnresolvableLauncherProfile {
+    fn still_applies(&self, last_version_id: Option<&str>, now: i64) -> bool {
+        self.last_version_id.as_deref() == last_version_id && now - self.checked_at < UNRESOLVABLE_PROFILE_RETRY_SECS
+    }
+}
+
+async fn read_unresolvable_launcher_profiles() -> UnresolvableLauncherProfiles {
+    let Ok(path) = launcher_dir().map(|dir| dir.join(UNRESOLVABLE_LAUNCHER_PROFILES_FILE)) else {
+        return HashMap::new();
+    };
+
+    if !path.exists() {
+        return HashMap::new();
+    }
+
+    match read_str(&path).await.map_err(|e| e.to_string()).and_then(|raw| serde_json::from_str(&raw).map_err(|e| e.to_string())) {
+        Ok(entries) => entries,
+        Err(error) => {
+            Logger::debug_global(&format!("[profiles] Ignoring unreadable {}: {}", path.display(), error), None);
+            HashMap::new()
+        }
+    }
+}
+
+async fn write_unresolvable_launcher_profiles(entries: &UnresolvableLauncherProfiles) -> Result<(), String> {
+    let path = launcher_dir()?.join(UNRESOLVABLE_LAUNCHER_PROFILES_FILE);
+    let content = serde_json::to_string_pretty(entries).map_err(|e| format!("Failed to serialize unresolvable launcher profiles: {e}"))?;
+
+    write_str(&path, &content, false).await?;
+
+    Ok(())
+}
 
 /// A way to convert an official launcher profile into a KableProfile,
 /// which is the internal representation of a profile in Kable.
@@ -118,16 +167,54 @@ async fn parse_kable_profiles() -> Result<Vec<KableProfile>, String> {
 async fn merge_profiles(launcher_profiles: LauncherProfiles, kable_profiles: Vec<KableProfile>) -> Result<Vec<KableProfile>, String> {
     let kable_profile_ids: HashSet<&str> = kable_profiles.iter().map(|profile| profile.id.as_str()).collect();
 
-    let new_launcher_profiles: HashMap<_, _> =
+    let candidates: HashMap<_, _> =
         launcher_profiles.profiles.into_iter().filter(|(id, _)| !kable_profile_ids.contains(id.as_str())).collect();
+
+    if candidates.is_empty() {
+        return Ok(kable_profiles);
+    }
+
+    // Skip profiles we already know cannot be resolved, so app start doesn't block on
+    // fetching every loader catalog just to skip them again.
+    let now = chrono::Utc::now().timestamp();
+    let mut unresolvable = read_unresolvable_launcher_profiles().await;
+
+    let new_launcher_profiles: HashMap<_, _> = candidates
+        .into_iter()
+        .filter(|(id, profile)| unresolvable.get(id).is_none_or(|entry| !entry.still_applies(profile.last_version_id.as_deref(), now)))
+        .collect();
 
     if new_launcher_profiles.is_empty() {
         return Ok(kable_profiles);
     }
 
+    let new_ids: Vec<(String, Option<String>)> =
+        new_launcher_profiles.iter().map(|(id, profile)| (id.clone(), profile.last_version_id.clone())).collect();
+
     let all_versions = get_versions().await?.0;
 
     let mut merged_profiles = into(LauncherProfiles { profiles: new_launcher_profiles, ..launcher_profiles }, &all_versions)?;
+
+    // Profiles whose version is unknown to every loader are skipped by `into` and never
+    // persisted. Remember them on disk so neither later reloads nor app restarts fetch
+    // the full version catalog again just to skip them again.
+    {
+        let imported: HashSet<&str> = merged_profiles.iter().map(|profile| profile.id.as_str()).collect();
+
+        for (id, last_version_id) in new_ids {
+            if imported.contains(id.as_str()) {
+                unresolvable.remove(&id);
+                continue;
+            }
+
+            Logger::debug_global(&format!("[profiles] Skipping official launcher profile {id}: unknown version {last_version_id:?}"), None);
+            unresolvable.insert(id, UnresolvableLauncherProfile { last_version_id, checked_at: now });
+        }
+
+        if let Err(error) = write_unresolvable_launcher_profiles(&unresolvable).await {
+            Logger::debug_global(&format!("[profiles] Failed to persist unresolvable launcher profiles: {error}"), None);
+        }
+    }
 
     merged_profiles.extend(kable_profiles);
 

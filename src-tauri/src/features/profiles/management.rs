@@ -111,13 +111,6 @@ pub async fn toggle_favorite(profile: KableProfile) -> Result<KableProfile, Stri
     .await
 }
 
-pub async fn update_last_used(profile: KableProfile) -> Result<KableProfile, String> {
-    modify_current_profile(&profile.id, |current_profile| {
-        current_profile.metadata.last_used = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    })
-    .await
-}
-
 /// Sets a project's enabled state to the requested value.
 ///
 /// This operation is idempotent and is serialized with other profile mutations.
@@ -159,8 +152,10 @@ pub async fn list_profiles(force: bool) -> Result<Vec<KableProfile>, String> {
     load_profiles().await
 }
 
-pub async fn increment_times_launched(profile: KableProfile) -> Result<KableProfile, String> {
+/// Records a launch: updates last-used and the launch counter in a single save.
+pub async fn record_launch(profile: &KableProfile) -> Result<KableProfile, String> {
     modify_current_profile(&profile.id, |current_profile| {
+        current_profile.metadata.last_used = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         current_profile.metadata.times_launched = current_profile.metadata.times_launched.saturating_add(1);
     })
     .await

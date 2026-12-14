@@ -62,19 +62,28 @@ impl AssetResolver {
             let expected_hash = hash.to_string();
 
             tasks.push(async move {
-                if path.exists() {
-                    if let Ok(actual) = self.sha1_file(&path) {
-                        if actual == expected_hash {
-                            return Ok(());
-                        }
+                // Asset objects are content-addressed (the file name is the hash), so an
+                // existing file with the expected size is treated as valid. Hashing every
+                // object on each launch reads hundreds of MB and dominates launch time.
+                if let Ok(metadata) = tokio::fs::metadata(&path).await {
+                    if metadata.is_file() && metadata.len() == size {
+                        return Ok(());
                     }
                 }
 
                 crate::system::fs::create_dir(path.parent().unwrap()).await?;
                 crate::system::net::download_to_file(&url, &path).await?;
 
-                // optional: size sanity check hook point
-                let _ = size;
+                // Freshly downloaded objects are fully verified.
+                let downloaded_path = path.clone();
+                let actual = tokio::task::spawn_blocking(move || Self::sha1_file(&downloaded_path))
+                    .await
+                    .map_err(|e| format!("Asset verification task failed: {e}"))??;
+
+                if actual != expected_hash {
+                    let _ = tokio::fs::remove_file(&path).await;
+                    return Err(format!("Downloaded asset {expected_hash} failed integrity verification"));
+                }
 
                 Ok::<(), String>(())
             });
@@ -109,7 +118,7 @@ impl AssetResolver {
         self.assets_dir.join("virtual")
     }
 
-    fn sha1_file(&self, path: &Path) -> Result<String, String> {
+    fn sha1_file(path: &Path) -> Result<String, String> {
         use std::io::Read;
 
         let mut file = std::fs::File::open(path).map_err(|e| format!("Failed to open file: {e}"))?;

@@ -1,4 +1,4 @@
-use crate::system::{fs, java, net, processes};
+use crate::system::{fs, java, net, processes, tray};
 
 #[tauri::command]
 #[specta::specta]
@@ -28,4 +28,16 @@ pub fn open_developer_settings() -> Result<(), String> {
 #[specta::specta]
 pub async fn is_dev() -> Result<bool, String> {
     Ok(cfg!(debug_assertions))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn minimize_to_tray() -> Result<(), String> {
+    tray::minimize_to_tray()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn restore_from_tray() -> Result<(), String> {
+    tray::restore_from_tray()
 }

@@ -80,7 +80,7 @@ specta = "2.0.0-rc.25"
 specta-typescript = "0.0.12"
 strum = { version = "0.28", features = ["derive"] }
 sysinfo = "0.38.2"
-tauri = { version = "2.12.5", features = [] }
+tauri = { version = "2.12.5", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-opener = "2.7.2"

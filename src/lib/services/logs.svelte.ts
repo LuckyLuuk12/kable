@@ -118,6 +118,16 @@ function sanitizeLogValue(value: unknown): unknown {
   }
 }
 
+/**
+ * Creates a reactive array for one game instance's logs. `SvelteMap` only tracks
+ * `set`/`delete`, so a plain array stored in it would not notify readers when logs
+ * are pushed into it; the logs page would only update after remounting.
+ */
+function createLogArray(): LogEvent[] {
+  const logs = $state<LogEvent[]>([]);
+  return logs;
+}
+
 function parseLogEvent(value: unknown): LogEvent | null {
   if (!isRecord(value)) {
     return null;
@@ -382,8 +392,13 @@ export class LogsService implements Service {
       instanceId: runtimeId,
     });
 
+    // The backend does not emit a separate "started" event; the first output
+    // line means the game process is up.
+    const status = this.gameInstances.get(runtimeId)?.status;
+
     this.updateGameInstance(runtimeId, {
       lastActivity: log.timestamp,
+      ...(status === "launching" ? { status: "running" as const } : {}),
     });
   }
 
@@ -476,7 +491,7 @@ export class LogsService implements Service {
     let logs = this.gameLogs.get(runtimeId);
 
     if (!logs) {
-      logs = [];
+      logs = createLogArray();
       this.gameLogs.set(runtimeId, logs);
     }
 
@@ -581,6 +596,32 @@ export class LogsService implements Service {
     }
 
     return this.launcherLogs;
+  }
+
+  /** Whether the instance's game process is still active. */
+  isInstanceActive(instance: GameInstance): boolean {
+    return instance.status === "launching" || instance.status === "running";
+  }
+
+  /** Removes a finished game instance and its logs. Active instances are kept. */
+  closeInstance(runtimeId: string): boolean {
+    const instance = this.gameInstances.get(runtimeId);
+
+    if (instance === undefined || this.isInstanceActive(instance)) {
+      return false;
+    }
+
+    this.removeGameInstance(runtimeId);
+    return true;
+  }
+
+  /** Removes all finished game instances and their logs. */
+  closeFinishedInstances(): void {
+    for (const instance of [...this.gameInstances.values()]) {
+      if (!this.isInstanceActive(instance)) {
+        this.removeGameInstance(instance.id);
+      }
+    }
   }
 
   getInstance(runtimeId: string): GameInstance | undefined {

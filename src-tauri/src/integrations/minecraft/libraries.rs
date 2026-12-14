@@ -67,7 +67,7 @@ impl LibraryResolver {
 
             if full_path.is_file() {
                 if let Some(artifact) = artifact {
-                    if self.verify_artifact(&full_path, artifact).await? {
+                    if Self::quick_verify_artifact(&full_path, artifact).await? {
                         continue;
                     }
 
@@ -94,7 +94,7 @@ impl LibraryResolver {
             }
 
             if let Some(artifact) = artifact {
-                if !self.verify_artifact(&full_path, artifact).await? {
+                if !Self::verify_artifact(&full_path, artifact).await? {
                     fs::remove_file(&full_path).await?;
 
                     return Err(format!(
@@ -204,7 +204,21 @@ impl LibraryResolver {
         Ok(())
     }
 
-    async fn verify_artifact(&self, path: &Path, artifact: &DownloadArtifact) -> Result<bool, String> {
+    /// Cheap check for an already-present library: compares the file size when the
+    /// manifest provides one, and only falls back to full hashing when it does not.
+    /// Hashing every library on each launch is needlessly slow; full verification
+    /// still runs on every fresh download.
+    async fn quick_verify_artifact(path: &Path, artifact: &DownloadArtifact) -> Result<bool, String> {
+        let Some(expected_size) = artifact.size else {
+            return Self::verify_artifact(path, artifact).await;
+        };
+
+        let metadata = tokio::fs::metadata(path).await.map_err(|e| format!("Failed to read metadata of {}: {e}", path.display()))?;
+
+        Ok(metadata.len() as i64 == expected_size)
+    }
+
+    async fn verify_artifact(path: &Path, artifact: &DownloadArtifact) -> Result<bool, String> {
         let bytes = fs::read(path).await?;
 
         if let Some(expected_size) = artifact.size {
