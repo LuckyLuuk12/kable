@@ -1,17 +1,16 @@
-use crate::features::logging::emitter::LogEmitter;
 use crate::features::logging::file::LogFileWriter;
 use crate::features::logging::process::{LogEvent, LogLevel};
+use crate::features::logging::store;
 use api_types::settings::CategorizedLauncherSettings;
 use std::sync::{Arc, Mutex};
 
 /// Central orchestration layer
-/// Owns emitter + file pipeline and routes events
+/// Owns the file pipeline and routes events to it and the in-memory store
 pub struct LogManager {
     inner: Arc<Mutex<Inner>>,
 }
 
 struct Inner {
-    emitter: Option<LogEmitter>,
     file: Option<LogFileWriter>,
 }
 
@@ -20,18 +19,15 @@ impl LogManager {
         let manager = Self::global();
         let mut inner = manager.inner.lock().unwrap();
 
-        inner.emitter = Some(LogEmitter::new());
         inner.file = Some(LogFileWriter::new());
     }
 
     /// Core routing entrypoint
     pub fn emit(event: LogEvent) {
+        store::push(&event);
+
         let manager = Self::global();
         let inner = manager.inner.lock().unwrap();
-
-        if let Some(emitter) = &inner.emitter {
-            emitter.send(&event);
-        }
 
         if let Some(file) = &inner.file {
             file.write(&event);
@@ -60,9 +56,7 @@ impl LogManager {
             file.update_settings(settings);
         }
 
-        if let Some(emitter) = &inner.emitter {
-            emitter.update_settings(settings);
-        }
+        store::set_launcher_capacity(settings.logging.max_memory_logs as usize);
     }
 
     pub fn cleanup() -> Result<(), String> {
@@ -92,6 +86,6 @@ impl LogManager {
 
         static INSTANCE: OnceLock<LogManager> = OnceLock::new();
 
-        INSTANCE.get_or_init(|| LogManager { inner: Arc::new(Mutex::new(Inner { emitter: None, file: None })) })
+        INSTANCE.get_or_init(|| LogManager { inner: Arc::new(Mutex::new(Inner { file: None })) })
     }
 }

@@ -582,6 +582,14 @@ async fn build_command(manifest: &McVersionManifest, profile: &KableProfile, gam
         }
     }
 
+    /*
+     * User-defined JVM arguments from the profile (e.g. -Xmx12288M) come last,
+     * so they override anything above: for repeated flags the JVM uses the last
+     * occurrence. This deliberately includes -cp or -Djava.library.path; the
+     * profile's arguments always win.
+     */
+    jvm_args.extend(profile.settings.java_args.iter().map(|arg| arg.trim()).filter(|arg| !arg.is_empty()).map(str::to_string));
+
     let main_class = manifest.main_class.as_deref().ok_or_else(|| format!("Minecraft manifest {} has no main class", manifest.id))?;
 
     let mut cmd = Command::new(&java_path);

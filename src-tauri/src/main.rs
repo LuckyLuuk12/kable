@@ -7,7 +7,14 @@ fn main() {
 
     // Generate TypeScript types for the API commands using Specta
     #[cfg(debug_assertions)]
-    app_lib::typegen::generate().expect("specta failed");
+    {
+        app_lib::typegen::generate().expect("specta failed");
+
+        // `KABLE_TYPEGEN_ONLY=1 cargo run` regenerates src/lib/api.ts without starting the app.
+        if std::env::var_os("KABLE_TYPEGEN_ONLY").is_some() {
+            return;
+        }
+    }
 
     app_lib::run();
 }

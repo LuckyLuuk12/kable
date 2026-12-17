@@ -1,4 +1,5 @@
 use crate::features::logging::process::{LogEvent, ProcessLogParser};
+use crate::features::logging::store;
 use crate::Logger;
 use api_types::profiles::KableProfile;
 use serde_json::Value;
@@ -135,6 +136,8 @@ impl ProcessSink for TauriSink {
 
         match event {
             ProcessEvent::GameLaunched(profile) => {
+                store::register_instance(&runtime_id.to_string(), &profile.metadata.name);
+
                 let _ = app.emit(
                     "game-launched",
                     serde_json::json!({
@@ -144,18 +147,14 @@ impl ProcessSink for TauriSink {
                 );
             }
 
+            // Log lines go to the store only; the frontend fetches what it renders.
             ProcessEvent::Log(log_event) => {
-                let _ = app.emit(
-                    "game-process-event",
-                    serde_json::json!({
-                        "runtimeId": runtime_id,
-                        "type": "log",
-                        "data": log_event.to_frontend()
-                    }),
-                );
+                store::push_game(&runtime_id.to_string(), &log_event);
             }
 
             ProcessEvent::Exit(code) => {
+                store::finish_instance(&runtime_id.to_string(), code);
+
                 let _ = app.emit(
                     "game-process-event",
                     serde_json::json!({

@@ -41,12 +41,15 @@ pub async fn resolve_image_path(key: String) -> Result<String, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_settings() -> Result<CategorizedLauncherSettings, String> {
-    settings::load_settings().await
+    let settings = settings::load_settings().await?;
+    crate::Logger::update_log_config(&settings);
+    Ok(settings)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn set_settings(settings: CategorizedLauncherSettings) -> Result<(), String> {
+    crate::Logger::update_log_config(&settings);
     settings::save_settings(settings).await
 }
 

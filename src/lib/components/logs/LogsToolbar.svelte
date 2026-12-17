@@ -1,13 +1,11 @@
 <script lang="ts">
-import { app, Icon } from "#lib";
-import type { LogEvent } from "#lib/services/logs.svelte.js";
-
-type LogLevel = LogEvent["level"];
+import { app, Icon, type LogLevelCounts } from "#lib";
+import type { LogLevel } from "#lib/services/logs.svelte.js";
 
 const LOG_LEVELS: LogLevel[] = ["error", "warn", "info", "debug"];
 
 let {
-  logs,
+  counts,
   selectedInstanceId = null,
   searchTerm = $bindable(""),
   searchMode = $bindable<"normal" | "regex" | "fuzzy">("fuzzy"),
@@ -19,7 +17,7 @@ let {
     debug: true,
   }),
 }: {
-  logs: LogEvent[];
+  counts: LogLevelCounts;
   selectedInstanceId?: string | null;
   searchTerm?: string;
   searchMode?: "normal" | "regex" | "fuzzy";
@@ -31,20 +29,7 @@ let showLogLevelDropdown = $state(false);
 
 const enabledLogLevelsCount = $derived(LOG_LEVELS.filter((level) => logLevelFilters[level]).length);
 
-const logCounts = $derived.by(() => {
-  const counts: Record<LogLevel, number> = {
-    error: 0,
-    warn: 0,
-    info: 0,
-    debug: 0,
-  };
-
-  for (const log of logs) {
-    counts[log.level]++;
-  }
-
-  return counts;
-});
+const logCounts = $derived(counts);
 
 function getLogLevelDisplayName(level: LogLevel): string {
   switch (level) {
@@ -77,7 +62,7 @@ function toggleLogLevel(level: LogLevel): void {
 }
 
 async function clearLogs(): Promise<void> {
-  await app.logsService.clearLogs(selectedInstanceId ?? undefined);
+  await app.logsService.clearLogs(selectedInstanceId);
 }
 
 function handleDocumentClick(event: MouseEvent): void {

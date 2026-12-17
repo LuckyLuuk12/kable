@@ -159,6 +159,13 @@ export const commands = {
 	isDev: () => typedError<boolean, string>(__TAURI_INVOKE("is_dev")),
 	minimizeToTray: () => typedError<null, string>(__TAURI_INVOKE("minimize_to_tray")),
 	restoreFromTray: () => typedError<null, string>(__TAURI_INVOKE("restore_from_tray")),
+	queryLogs: (filter: LogFilter, offset: number, limit: number) => typedError<LogPage, string>(__TAURI_INVOKE("query_logs", { filter, offset, limit })),
+	getLogsText: (filter: LogFilter) => typedError<string, string>(__TAURI_INVOKE("get_logs_text", { filter })),
+	listLogInstances: () => typedError<LogInstance[], string>(__TAURI_INVOKE("list_log_instances")),
+	appendFrontendLogs: (logs: FrontendLog[]) => typedError<null, string>(__TAURI_INVOKE("append_frontend_logs", { logs })),
+	clearLogs: (instanceId: string | null) => typedError<null, string>(__TAURI_INVOKE("clear_logs", { instanceId })),
+	closeLogInstance: (instanceId: string) => typedError<boolean, string>(__TAURI_INVOKE("close_log_instance", { instanceId })),
+	closeFinishedLogInstances: () => typedError<null, string>(__TAURI_INVOKE("close_finished_log_instances")),
 	checkLauncherUpdates: (includePrerelease: boolean) => typedError<UpdateData, string>(__TAURI_INVOKE("check_launcher_updates", { includePrerelease })),
 	installLauncherUpdate: (includePrerelease: boolean) => typedError<null, string>(__TAURI_INVOKE("install_launcher_update", { includePrerelease })),
 	downloadLauncherUpdate: (includePrerelease: boolean) => typedError<string, string>(__TAURI_INVOKE("download_launcher_update", { includePrerelease })),
@@ -310,6 +317,15 @@ export type FacetOperator = "eq" | "not_eq" | "greater" | "greater_eq" | "less" 
 
 export type FileType = "required-resource-pack" | "optional-resource-pack" | "sources-jar" | "dev-jar" | "javadoc-jar" | "signature" | "unknown";
 
+export type FrontendLog = {
+	level: LogLevelKind,
+	message: string,
+	/**  Unix milliseconds. */
+	timestamp: number | null,
+	/**  Game instance the log belongs to; `None` for the launcher stream. */
+	instanceId: string | null,
+};
+
 export type GeneralSettings = {
 	java_path?: string | null,
 	game_directory?: string | null,
@@ -454,6 +470,57 @@ export type LaunchResult = {
 };
 
 export type LoaderKind = "vanilla" | "fabric" | "iris_fabric" | "forge" | "neo_forge" | "quilt";
+
+export type LogEntry = {
+	/**  Stable position in the stream (not reused after trimming). */
+	id: number,
+	level: LogLevelKind,
+	message: string,
+	/**  Unix milliseconds. */
+	timestamp: number | null,
+};
+
+export type LogFilter = {
+	/**  `None` selects the launcher stream. */
+	instanceId: string | null,
+	levels: LogLevelKind[],
+	search: string,
+	searchMode: LogSearchMode,
+};
+
+export type LogInstance = {
+	id: string,
+	profileName: string,
+	status: LogInstanceStatus,
+	exitCode: number | null,
+	/**  Unix milliseconds. */
+	launchedAt: number | null,
+	completedAt: number | null,
+};
+
+export type LogInstanceStatus = "launching" | "running" | "closed" | "crashed" | "stopped";
+
+export type LogLevelCounts = {
+	error: number,
+	warn: number,
+	info: number,
+	debug: number,
+};
+
+export type LogLevelKind = "error" | "warn" | "info" | "debug";
+
+export type LogPage = {
+	/**  Entries in the stream, before filtering. */
+	total: number,
+	/**  Entries matching the filter; the virtual list's length. */
+	matching: number,
+	counts: LogLevelCounts,
+	/**  Position (within the matching entries) of `logs[0]`. */
+	offset: number,
+	logs: LogEntry[],
+};
+
+export type LogSearchMode = "normal" | "regex" | "fuzzy";
 
 export type LoggingSettings = {
 	enabled?: boolean,

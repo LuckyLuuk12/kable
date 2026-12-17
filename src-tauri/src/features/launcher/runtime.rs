@@ -352,7 +352,7 @@ fn validate_project_filename(filename: &str, project_type: &ProjectType) -> Resu
 }
 
 /// Collect global project files unless an enabled Kable project has the same
-/// filename. Only regular files are considered.
+/// filename. Both files and directories (unpacked packs) are considered.
 async fn collect_global_projects(
     directory: &str,
     runtime_directory: &Path,
@@ -366,7 +366,9 @@ async fn collect_global_projects(
     }
 
     for entry in fs::read_dir(&minecraft_directory).await? {
-        if !entry.is_file() {
+        // Packs can be archives (BetterSMP.zip) or unpacked folders (BetterSMP);
+        // both are valid, so link directories as well as files.
+        if !entry.is_file() && !entry.is_dir() {
             continue;
         }
 

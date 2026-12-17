@@ -1,12 +1,12 @@
 <script lang="ts">
-import { app, Icon, type GameInstance, type GameInstanceStatus } from "#lib";
+import { app, Icon, type LogInstance, type LogInstanceStatus } from "#lib";
 import { tick } from "svelte";
 
 let {
   instances,
   selectedInstanceId = $bindable<string | null>(null),
 }: {
-  instances: GameInstance[];
+  instances: LogInstance[];
   selectedInstanceId?: string | null;
 } = $props();
 
@@ -38,20 +38,20 @@ function handleWheel(event: WheelEvent): void {
   tabList.scrollLeft += event.deltaY;
 }
 
-function closeInstance(instance: GameInstance): void {
+async function closeInstance(instance: LogInstance): Promise<void> {
   const index = instances.findIndex((candidate) => candidate.id === instance.id);
+  const remaining = instances.filter((candidate) => candidate.id !== instance.id);
 
-  if (!app.logsService.closeInstance(instance.id)) return;
+  if (!(await app.logsService.closeInstance(instance.id))) return;
 
   if (selectedInstanceId === instance.id) {
     // Select the neighbouring tab, or the launcher tab when none is left.
-    const remaining = instances.filter((candidate) => candidate.id !== instance.id);
     selectedInstanceId = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
   }
 }
 
-function closeFinishedInstances(): void {
-  app.logsService.closeFinishedInstances();
+async function closeFinishedInstances(): Promise<void> {
+  await app.logsService.closeFinishedInstances();
 
   if (selectedInstanceId !== null && !app.logsService.getInstance(selectedInstanceId)) {
     selectedInstanceId = null;
@@ -100,7 +100,7 @@ $effect(() => {
   };
 });
 
-function getStatusIcon(status: GameInstanceStatus): string {
+function getStatusIcon(status: LogInstanceStatus): string {
   switch (status) {
     case "launching":
       return "rocket";
@@ -115,7 +115,7 @@ function getStatusIcon(status: GameInstanceStatus): string {
   }
 }
 
-function getStatusColor(status: GameInstanceStatus): string {
+function getStatusColor(status: LogInstanceStatus): string {
   switch (status) {
     case "launching":
       return "warning";
@@ -130,8 +130,10 @@ function getStatusColor(status: GameInstanceStatus): string {
   }
 }
 
-function getInstanceDisplayName(instance: GameInstance): string {
-  const duration = Math.max(0, Math.floor((now - instance.launchedAt) / 1000));
+function getInstanceDisplayName(instance: LogInstance): string {
+  // Finished games show how long they ran rather than counting up forever.
+  const end = instance.completedAt ?? now;
+  const duration = Math.max(0, Math.floor((end - (instance.launchedAt ?? end)) / 1000));
 
   const durationText =
     duration < 60 ? `${duration}s` : duration < 3600 ? `${Math.floor(duration / 60)}m` : `${Math.floor(duration / 3600)}h ${Math.floor((duration % 3600) / 60)}m`;
@@ -177,14 +179,14 @@ function getInstanceDisplayName(instance: GameInstance): string {
             event.preventDefault();
             selectedInstanceId = instance.id;
           } else if (event.key === "Delete" && closable) {
-            closeInstance(instance);
+            void closeInstance(instance);
           }
         }}
         onauxclick={(event) => {
           // Middle-click closes a finished tab, like in a browser.
           if (event.button === 1 && closable) {
             event.preventDefault();
-            closeInstance(instance);
+            void closeInstance(instance);
           }
         }}
       >
@@ -204,7 +206,7 @@ function getInstanceDisplayName(instance: GameInstance): string {
             aria-label="Close {instance.profileName} logs"
             onclick={(event) => {
               event.stopPropagation();
-              closeInstance(instance);
+              void closeInstance(instance);
             }}
           >
             <Icon name="close" size="sm" />
@@ -221,7 +223,13 @@ function getInstanceDisplayName(instance: GameInstance): string {
   {/if}
 
   {#if hasFinishedInstances}
-    <button type="button" class="scroll-button close-finished" title="Close all finished games" aria-label="Close all finished games" onclick={closeFinishedInstances}>
+    <button
+      type="button"
+      class="scroll-button close-finished"
+      title="Close all finished games"
+      aria-label="Close all finished games"
+      onclick={() => void closeFinishedInstances()}
+    >
       <Icon name="trash" size="sm" />
     </button>
   {/if}

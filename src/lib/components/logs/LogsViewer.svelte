@@ -1,12 +1,14 @@
 <script lang="ts">
-import { Icon } from "#lib";
-import type { LogEvent } from "#lib/services/logs.svelte.js";
+import { app, Icon, type LogEntry, type LogLevelCounts, type LogSearchMode } from "#lib";
+import type { LogLevel } from "#lib/services/logs.svelte.js";
 import { createVirtualizer } from "@tanstack/svelte-virtual";
 import { onDestroy, tick, untrack } from "svelte";
 import { get } from "svelte/store";
 
+export type LogStats = { total: number; matching: number; counts: LogLevelCounts };
+
 let {
-  logs,
+  instanceId = null,
   searchTerm = "",
   searchMode = "fuzzy",
   autoScroll = $bindable(true),
@@ -16,95 +18,41 @@ let {
     info: true,
     debug: true,
   }),
+  stats = $bindable({ total: 0, matching: 0, counts: { error: 0, warn: 0, info: 0, debug: 0 } }),
 }: {
-  logs: LogEvent[];
+  instanceId?: string | null;
   searchTerm?: string;
-  searchMode?: "normal" | "regex" | "fuzzy";
+  searchMode?: LogSearchMode;
   autoScroll?: boolean;
-  logLevelFilters?: Record<LogEvent["level"], boolean>;
+  logLevelFilters?: Record<LogLevel, boolean>;
+  stats?: LogStats;
 } = $props();
 
 const ESTIMATED_ROW_HEIGHT = 28;
 const OVERSCAN = 8;
 const BOTTOM_THRESHOLD = 50;
+/** Extra rows fetched around the visible range, so small scrolls need no request. */
+const FETCH_PADDING = 100;
+const MAX_FETCH = 1_000;
 
 let container = $state<HTMLElement>();
 let copyNotification = $state(false);
+let copiedCount = $state(0);
 
-let previousFilteredCount = 0;
-let updateVersion = 0;
+/** The fetched slice of matching rows: `rows[i]` is matching position `windowOffset + i`. */
+let windowOffset = $state(0);
+let rows = $state.raw<LogEntry[]>([]);
+let loaded = $state(false);
+
 let isAutoScrolling = false;
 let autoScrollTimeout: ReturnType<typeof setTimeout> | undefined;
 let copyNotificationTimeout: ReturnType<typeof setTimeout> | undefined;
 
-const logKeys = new WeakMap<LogEvent, number>();
-let nextLogKey = 0;
-
-function getLogKey(log: LogEvent): number {
-  let key = logKeys.get(log);
-
-  if (key === undefined) {
-    key = nextLogKey++;
-    logKeys.set(log, key);
-  }
-
-  return key;
-}
-
-function fuzzyMatch(needle: string, haystack: string): boolean {
-  if (!needle || !haystack) return true;
-  if (haystack.includes(needle)) return true;
-
-  let searchIndex = 0;
-
-  for (let i = 0; i < haystack.length && searchIndex < needle.length; i++) {
-    if (haystack[i] === needle[searchIndex]) {
-      searchIndex++;
-    }
-  }
-
-  return searchIndex / needle.length >= 0.7;
-}
-
-function createSearchMatcher(search: string, mode: "normal" | "regex" | "fuzzy"): (message: string) => boolean {
-  if (!search) return () => true;
-
-  const needle = search.toLowerCase();
-
-  if (mode === "regex") {
-    try {
-      const regex = new RegExp(search, "i");
-      return (message) => {
-        regex.lastIndex = 0;
-        return regex.test(message);
-      };
-    } catch {
-      return (message) => message.toLowerCase().includes(needle);
-    }
-  }
-
-  if (mode === "fuzzy") {
-    return (message) => fuzzyMatch(needle, message.toLowerCase());
-  }
-
-  return (message) => message.toLowerCase().includes(needle);
-}
-
-const searchMatcher = $derived(createSearchMatcher(searchTerm, searchMode));
-
-const filteredLogs = $derived.by(() => {
-  const matcher = searchMatcher;
-  const filters = logLevelFilters;
-  const result: LogEvent[] = [];
-
-  for (const log of logs) {
-    if (!filters[log.level]) continue;
-    if (!matcher(log.message)) continue;
-
-    result.push(log);
-  }
-
-  return result;
+const filter = $derived({
+  instanceId,
+  levels: (Object.keys(logLevelFilters) as LogLevel[]).filter((level) => logLevelFilters[level]),
+  search: searchTerm,
+  searchMode,
 });
 
 const rowVirtualizer = createVirtualizer({
@@ -113,8 +61,8 @@ const rowVirtualizer = createVirtualizer({
   estimateSize: () => ESTIMATED_ROW_HEIGHT,
   overscan: OVERSCAN,
   getItemKey: (index) => {
-    const log = filteredLogs[index];
-    return log ? getLogKey(log) : index;
+    const row = rowAt(index);
+    return row ? `e${row.id}` : `i${index}`;
   },
 });
 
@@ -122,6 +70,139 @@ const virtualItems = $derived($rowVirtualizer.getVirtualItems());
 const totalHeight = $derived($rowVirtualizer.getTotalSize());
 
 const hasActiveFilters = $derived(Boolean(searchTerm) || Object.values(logLevelFilters).some((enabled) => !enabled));
+
+function rowAt(index: number): LogEntry | undefined {
+  return rows[index - windowOffset];
+}
+
+//? -------------------------
+//? Fetching
+//? -------------------------
+
+let inFlight = false;
+let rerunRequested = false;
+let generation = 0;
+
+/**
+ * Refetches the row count and the rows around the visible range (or the tail when
+ * auto-scrolling). Calls during a request are coalesced into one follow-up.
+ */
+async function refresh(): Promise<void> {
+  if (inFlight) {
+    rerunRequested = true;
+    return;
+  }
+
+  inFlight = true;
+
+  try {
+    do {
+      rerunRequested = false;
+      await load();
+    } while (rerunRequested);
+  } finally {
+    inFlight = false;
+  }
+}
+
+async function load(): Promise<void> {
+  const currentGeneration = generation;
+  const currentFilter = untrack(() => $state.snapshot(filter));
+
+  let page;
+
+  try {
+    // Count first (cheap), so the window can be placed at the tail when following.
+    const head = await app.logsService.query(currentFilter, 0, 0);
+    if (currentGeneration !== generation) return;
+
+    const followTail = untrack(() => autoScroll);
+    const [visibleStart, visibleEnd] = visibleRange(head.matching, followTail);
+    const offset = Math.max(0, visibleStart - FETCH_PADDING);
+    const limit = Math.min(MAX_FETCH, visibleEnd - offset + FETCH_PADDING);
+
+    page = await app.logsService.query(currentFilter, offset, limit);
+  } catch (cause) {
+    console.error("[LogsViewer] Failed to load logs:", cause);
+    return;
+  }
+
+  if (currentGeneration !== generation) return;
+
+  const previousMatching = stats.matching;
+
+  stats = { total: page.total, matching: page.matching, counts: page.counts };
+  windowOffset = page.offset;
+  rows = page.logs;
+  loaded = true;
+
+  syncVirtualizerCount(page.matching);
+
+  if (untrack(() => autoScroll) && page.matching > 0 && page.matching !== previousMatching) {
+    await tick();
+    scrollToBottom();
+  }
+}
+
+/** Visible matching positions [start, end), estimated from the virtualizer. */
+function visibleRange(matching: number, followTail: boolean): [number, number] {
+  const items = get(rowVirtualizer).getVirtualItems();
+  const visibleCount = Math.max(items.length, Math.ceil((container?.clientHeight ?? 800) / ESTIMATED_ROW_HEIGHT));
+
+  if (followTail || items.length === 0) {
+    return [Math.max(0, matching - visibleCount), matching];
+  }
+
+  const start = Math.min(items[0].index, matching);
+  return [start, Math.min(matching, start + visibleCount)];
+}
+
+// Stream or filter changed: start over.
+$effect(() => {
+  void filter;
+
+  untrack(() => {
+    generation++;
+    rows = [];
+    windowOffset = 0;
+    loaded = false;
+    stats = { total: 0, matching: 0, counts: { error: 0, warn: 0, info: 0, debug: 0 } };
+    syncVirtualizerCount(0);
+    get(rowVirtualizer).measure();
+
+    if (container) container.scrollTop = 0;
+  });
+
+  // A filter change while a request is running must not wait for its result.
+  inFlight = false;
+  void refresh();
+});
+
+// New logs in this stream.
+$effect(() => {
+  void app.logsService.revision(instanceId);
+  void refresh();
+});
+
+// Scrolled outside the fetched window.
+$effect(() => {
+  const items = virtualItems;
+  if (items.length === 0 || !loaded) return;
+
+  untrack(() => {
+    // Clamp to existing rows so a shrinking list can't cause repeated refetches.
+    const last = Math.min(items[items.length - 1].index, stats.matching - 1);
+    const first = Math.min(items[0].index, last);
+
+    if (last >= 0 && (first < windowOffset || last >= windowOffset + rows.length)) {
+      void refresh();
+    }
+  });
+});
+
+//? -------------------------
+//? Virtual list
+//? -------------------------
 
 function syncVirtualizerCount(count: number): void {
   const virtualizer = get(rowVirtualizer);
@@ -135,9 +216,7 @@ function syncVirtualizerCount(count: number): void {
 }
 
 function measureElement(node: HTMLElement) {
-  const virtualizer = get(rowVirtualizer);
-
-  virtualizer.measureElement(node);
+  get(rowVirtualizer).measureElement(node);
 
   return {
     destroy() {
@@ -146,13 +225,19 @@ function measureElement(node: HTMLElement) {
   };
 }
 
-function formatTime(timestamp: number): string {
+//? -------------------------
+//? Formatting & copying
+//? -------------------------
+
+function formatTime(timestamp: number | null): string {
+  if (timestamp === null) return "--:--:--";
+
   return new Date(timestamp).toLocaleTimeString("en-US", {
     hour12: false,
   });
 }
 
-function getLevelIcon(level: LogEvent["level"]): string {
+function getLevelIcon(level: LogLevel): string {
   switch (level) {
     case "error":
       return "alert";
@@ -165,7 +250,7 @@ function getLevelIcon(level: LogEvent["level"]): string {
   }
 }
 
-function getLevelClass(level: LogEvent["level"]): string {
+function getLevelClass(level: LogLevel): string {
   switch (level) {
     case "error":
       return "danger";
@@ -178,15 +263,16 @@ function getLevelClass(level: LogEvent["level"]): string {
   }
 }
 
-function formatLogText(log: LogEvent): string {
+function formatLogText(log: LogEntry): string {
   return `[${formatTime(log.timestamp)}] ${log.level.toUpperCase()} ${log.message}`;
 }
 
-async function copyLog(log: LogEvent): Promise<void> {
+async function copyLog(log: LogEntry): Promise<void> {
   await navigator.clipboard.writeText(formatLogText(log));
 }
 
-function showCopyNotification(): void {
+function showCopyNotification(count: number): void {
+  copiedCount = count;
   copyNotification = true;
 
   if (copyNotificationTimeout) {
@@ -199,31 +285,39 @@ function showCopyNotification(): void {
   }, 2000);
 }
 
-async function copyAllLogs(): Promise<void> {
-  const text = filteredLogs.map(formatLogText).join("\n");
+async function copyText(textFilter: typeof filter, count: number): Promise<void> {
+  try {
+    const text = await app.logsService.text($state.snapshot(textFilter));
+    if (!text) return;
 
-  if (!text) return;
-
-  await navigator.clipboard.writeText(text);
-  showCopyNotification();
+    await navigator.clipboard.writeText(text);
+    showCopyNotification(count);
+  } catch (cause) {
+    console.error("[LogsViewer] Failed to copy logs:", cause);
+  }
 }
 
-async function copyAllCurrentLogs(): Promise<void> {
-  const text = logs.map(formatLogText).join("\n");
-
-  if (!text) return;
-
-  await navigator.clipboard.writeText(text);
-  showCopyNotification();
+/** Copies every entry matching the current filters. */
+function copyAllLogs(): Promise<void> {
+  return copyText(filter, stats.matching);
 }
+
+/** Copies every entry of the stream, ignoring filters. */
+function copyAllCurrentLogs(): Promise<void> {
+  return copyText({ instanceId, levels: ["error", "warn", "info", "debug"], search: "", searchMode: "normal" }, stats.total);
+}
+
+//? -------------------------
+//? Scrolling
+//? -------------------------
 
 function scrollToBottom(): void {
-  if (!container || filteredLogs.length === 0) return;
+  if (!container || stats.matching === 0) return;
 
   autoScroll = true;
   isAutoScrolling = true;
 
-  get(rowVirtualizer).scrollToIndex(filteredLogs.length - 1, {
+  get(rowVirtualizer).scrollToIndex(stats.matching - 1, {
     align: "end",
   });
 
@@ -271,62 +365,6 @@ function handleKeyDown(event: KeyboardEvent): void {
   void copyAllCurrentLogs();
 }
 
-// Only log-count changes update the virtualizer's item count.
-// Scrolling and toggling auto-scroll cannot trigger this effect.
-$effect(() => {
-  const count = filteredLogs.length;
-
-  syncVirtualizerCount(count);
-
-  const previousCount = previousFilteredCount;
-  previousFilteredCount = count;
-
-  if (count <= previousCount || !untrack(() => autoScroll) || count === 0) {
-    return;
-  }
-
-  const version = ++updateVersion;
-
-  void tick().then(() => {
-    if (version !== updateVersion || !untrack(() => autoScroll) || !container || filteredLogs.length !== count) {
-      return;
-    }
-
-    scrollToBottom();
-  });
-});
-
-// Only search/filter changes reset measurements and scroll position.
-// Reading the filtered result count untracked prevents new log arrivals
-// from repeatedly triggering this effect.
-$effect(() => {
-  searchTerm;
-  searchMode;
-  logLevelFilters.error;
-  logLevelFilters.warn;
-  logLevelFilters.info;
-  logLevelFilters.debug;
-
-  const count = untrack(() => filteredLogs.length);
-  const version = ++updateVersion;
-
-  previousFilteredCount = count;
-
-  get(rowVirtualizer).measure();
-
-  if (container) {
-    container.scrollTop = 0;
-  }
-
-  void tick().then(() => {
-    if (version !== updateVersion || !container) return;
-
-    if (untrack(() => autoScroll) && filteredLogs.length > 0) {
-      scrollToBottom();
-    }
-  });
-});
-
 $effect(() => {
   window.addEventListener("keydown", handleKeyDown);
 
@@ -336,7 +374,7 @@ $effect(() => {
 });
 
 onDestroy(() => {
-  updateVersion++;
+  generation++;
 
   if (autoScrollTimeout) clearTimeout(autoScrollTimeout);
   if (copyNotificationTimeout) clearTimeout(copyNotificationTimeout);
@@ -345,7 +383,7 @@ onDestroy(() => {
 
 <div class="log-content">
   <div bind:this={container} class:copy-notification-active={copyNotification} class="log-container" onscroll={handleScroll}>
-    {#if filteredLogs.length === 0}
+    {#if loaded && stats.matching === 0}
       <div class="empty-state">
         <div class="empty-icon">
           <Icon name={hasActiveFilters ? "search" : "archive"} size="xl" />
@@ -364,10 +402,10 @@ onDestroy(() => {
         <div class="log-entries">
           {#each virtualItems as virtualItem (virtualItem.key)}
             {@const index = virtualItem.index}
-            {@const log = filteredLogs[index]}
+            {@const log = rowAt(index)}
 
-            {#if log}
-              <div class="log-entry" data-index={index} use:measureElement style={`transform: translateY(${virtualItem.start}px)`}>
+            <div class="log-entry" data-index={index} use:measureElement style={`transform: translateY(${virtualItem.start}px)`}>
+              {#if log}
                 <button class="log-copy-icon" title="Copy log entry" aria-label="Copy log entry" onclick={() => copyLog(log)}>
                   <Icon name="clipboard" size="sm" />
                 </button>
@@ -384,8 +422,10 @@ onDestroy(() => {
                 <div class="log-message">
                   <pre class="log-message-content"><code>{log.message}</code></pre>
                 </div>
-              </div>
-            {/if}
+              {:else}
+                <div class="log-message loading-row">…</div>
+              {/if}
+            </div>
           {/each}
         </div>
       </div>
@@ -397,8 +437,8 @@ onDestroy(() => {
       <div class="overlay-copy-content">
         <Icon name="clipboard" size="md" />
         <span>
-          Copied {filteredLogs.length}
-          {filteredLogs.length === 1 ? "log entry" : "log entries"}
+          Copied {copiedCount}
+          {copiedCount === 1 ? "log entry" : "log entries"}
         </span>
       </div>
     </div>
@@ -407,14 +447,14 @@ onDestroy(() => {
   <div class="status-bar">
     <div class="status-left">
       <span class="status-text">
-        {filteredLogs.length === logs.length ? `${logs.length} entries` : `${filteredLogs.length} / ${logs.length} entries`}
+        {stats.matching === stats.total ? `${stats.total} entries` : `${stats.matching} / ${stats.total} entries`}
       </span>
 
       {#if searchTerm && searchMode !== "normal"}
         <span>• {searchMode}</span>
       {/if}
 
-      <button class="btn btn-secondary btn-sm" onclick={copyAllLogs} disabled={filteredLogs.length === 0}>
+      <button class="btn btn-secondary btn-sm" onclick={copyAllLogs} disabled={stats.matching === 0}>
         <Icon name="clipboard" size="sm" />
         Copy
       </button>
@@ -439,6 +479,10 @@ onDestroy(() => {
 </div>
 
 <style lang="scss">
+.loading-row {
+  color: $color-placeholder;
+}
+
 .log-content {
   position: relative;
   flex: 1;

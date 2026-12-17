@@ -131,6 +131,13 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             api::is_dev,
             api::minimize_to_tray,
             api::restore_from_tray,
+            api::query_logs,
+            api::get_logs_text,
+            api::list_log_instances,
+            api::append_frontend_logs,
+            api::clear_logs,
+            api::close_log_instance,
+            api::close_finished_log_instances,
             // #endregion System
             // #region Updater
             api::check_launcher_updates,

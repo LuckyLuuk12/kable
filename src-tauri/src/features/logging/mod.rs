@@ -1,8 +1,8 @@
-pub mod emitter;
 pub mod file;
 pub mod logger;
 pub mod manager;
 pub mod process;
+pub mod store;
 
 pub use logger::Logger;
 pub use process::{LogEvent, LogLevel};
