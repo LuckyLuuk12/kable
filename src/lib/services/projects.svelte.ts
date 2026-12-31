@@ -1,5 +1,7 @@
 
 import {
+  type CompatibilityChange,
+  type CompatibilityReport,
   type KableProfile,
   type KableProject,
   type ProfileProjects,
@@ -658,6 +660,36 @@ export class ProjectsService implements Service {
       error("Failed to check project updates", err);
       throw err;
     }
+  }
+
+  async checkCompatibility(
+    profile: KableProfile,
+  ): Promise<CompatibilityReport> {
+    try {
+      return await api.checkModCompatibility(profile);
+    } catch (err) {
+      error("Failed to check mod compatibility", err);
+      app.notificationService.error(
+        `Failed to validate compatibility: ${err}`,
+      );
+      throw err;
+    }
+  }
+
+  async applyCompatibilityChanges(
+    profile: KableProfile,
+    changes: CompatibilityChange[],
+  ): Promise<void> {
+    try {
+      await api.applyCompatibilityChanges(profile, changes);
+    } catch (err) {
+      error("Failed to apply compatibility changes", err);
+      throw err;
+    }
+
+    app.notificationService.success(
+      `${changes.length} compatibility ${changes.length === 1 ? "change" : "changes"} applied.`,
+    );
   }
 
   async update(

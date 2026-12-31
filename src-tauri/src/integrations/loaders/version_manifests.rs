@@ -10,6 +10,7 @@ use crate::constants::{
     NEOFORGE_INSTALLER_PATH, NEOFORGE_INSTALLER_SUFFIX, NEOFORGE_INSTALL_CLIENT_FLAG, NEOFORGE_MAVEN_BASE_URL, QUILT_LOADER_PROFILE_PATH,
     QUILT_META_URL, VERSIONS_DIR,
 };
+use crate::integrations::loaders::neoforge_version;
 use crate::system::{fs, java};
 
 /// Ensures the selected version manifest and all inherited manifests exist locally
@@ -232,7 +233,7 @@ async fn ensure_forge_installed(version: &ProfileVersion) -> Result<(), String> 
 
 /// Ensures the NeoForge installer has generated the selected profile's manifest.
 async fn ensure_neoforge_installed(version: &ProfileVersion) -> Result<(), String> {
-    let neoforge_version = version.loader_version.as_deref().ok_or_else(|| "NeoForge profile is missing loader_version".to_string())?;
+    let neoforge_version = neoforge_version(version).ok_or_else(|| format!("Invalid NeoForge version ID: {}", version.id))?;
 
     ensure_safe_version_id(neoforge_version)?;
 

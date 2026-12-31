@@ -1,4 +1,4 @@
-import { type CreateProfileRequest, type KableProfile, type LoaderKind, api, error, log } from "#lib";
+import { type CreateProfileRequest, type KableProfile, type LoaderKind, type ProfileVersion, api, error, log } from "#lib";
 import { SvelteDate } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
 import { app } from "./app.svelte";
@@ -98,6 +98,18 @@ export class ProfilesService implements Service {
     } catch (err) {
       error("[ProfilesService] Failed to modify profile", err);
       app.notificationService.error("Failed to update profile.");
+      throw err;
+    }
+  }
+
+  /**
+   * The versions a profile's mod loader can be changed to, newest first.
+   */
+  async listLoaderVersions(profile: KableProfile): Promise<ProfileVersion[]> {
+    try {
+      return await api.listLoaderVersions(profile);
+    } catch (err) {
+      error("[ProfilesService] Failed to list loader versions for profile", err);
       throw err;
     }
   }

@@ -97,6 +97,8 @@ export const commands = {
 	getProfile: (id: string) => typedError<KableProfile, string>(__TAURI_INVOKE("get_profile", { id })),
 	createProfile: (request: CreateProfileRequest) => typedError<KableProfile, string>(__TAURI_INVOKE("create_profile", { request })),
 	modifyProfile: (oldProfile: KableProfile, newProfile: KableProfile) => typedError<KableProfile, string>(__TAURI_INVOKE("modify_profile", { oldProfile, newProfile })),
+	/**  Lists the versions a profile's mod loader can be changed to, newest first. */
+	listLoaderVersions: (profile: KableProfile) => typedError<ProfileVersion[], string>(__TAURI_INVOKE("list_loader_versions", { profile })),
 	deleteProfile: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_profile", { id })),
 	getVersions: () => typedError<Versions, string>(__TAURI_INVOKE("get_versions")),
 	refreshVersions: () => typedError<Versions, string>(__TAURI_INVOKE("refresh_versions")),
@@ -113,6 +115,8 @@ export const commands = {
 	checkForUpdates: (profile: KableProfile, projectType: ProjectType) => typedError<UpdateMap[], string>(__TAURI_INVOKE("check_for_updates", { profile, projectType })),
 	updateProject: (profile: KableProfile, kableProject: KableProject, versionId: string | null) => typedError<KableProject, string>(__TAURI_INVOKE("update_project", { profile, kableProject, versionId })),
 	updateAllProjects: (profile: KableProfile, projectType: ProjectType) => typedError<KableProject[], string>(__TAURI_INVOKE("update_all_projects", { profile, projectType })),
+	checkModCompatibility: (profile: KableProfile) => typedError<CompatibilityReport, string>(__TAURI_INVOKE("check_mod_compatibility", { profile })),
+	applyCompatibilityChanges: (profile: KableProfile, changes: CompatibilityChange[]) => typedError<null, string>(__TAURI_INVOKE("apply_compatibility_changes", { profile, changes })),
 	getModrinthCategories: () => typedError<string[], string>(__TAURI_INVOKE("get_modrinth_categories")),
 	getModrinthLoaders: () => typedError<string[], string>(__TAURI_INVOKE("get_modrinth_loaders")),
 	getModrinthGameVersions: () => typedError<string[], string>(__TAURI_INVOKE("get_modrinth_game_versions")),
@@ -247,6 +251,59 @@ export type CategorizedLauncherSettings = {
 };
 
 export type ClientSide = "required" | "optional" | "unsupported";
+
+export type CompatibilityAction = "disable" | "downgrade" | "install" | "enable" | "update";
+
+export type CompatibilityChange = {
+	action: CompatibilityAction,
+	title: string,
+	icon_url: string | null,
+	/**  The Modrinth project, absent for mods that were not installed from Modrinth */
+	project_id: string | null,
+	/**  The file currently in the profile, absent when installing a new mod */
+	filename: string | null,
+	current_version: string | null,
+	/**  The version to download, absent when the current file is kept */
+	target_version_id: string | null,
+	target_version: string | null,
+	/**  Why the change is needed, if it is more than a plain update */
+	reason: string | null,
+};
+
+export type CompatibilityHold = {
+	title: string,
+	icon_url: string | null,
+	version: string,
+	/**  Why the newer version can't be used */
+	reason: string,
+};
+
+export type CompatibilityIssue = {
+	severity: CompatibilitySeverity,
+	title: string,
+	icon_url: string | null,
+	message: string,
+};
+
+/**  Result of checking whether the enabled mods of a profile work together. */
+export type CompatibilityReport = {
+	/**  The number of enabled mods that were checked */
+	checked: number,
+	/**  Problems with the currently enabled mods */
+	issues: CompatibilityIssue[],
+	/**  What to change to get the most complete and up-to-date compatible set, empty if that set is already in use */
+	changes: CompatibilityChange[],
+	/**  Mods that stay on their current version although a newer one exists */
+	held_back: CompatibilityHold[],
+	/**  Set when updating the profile's mod loader would allow a better set */
+	loader_notice: string | null,
+};
+
+export type CompatibilitySeverity = 
+/**  The game will not start, or the mod will not work */
+"error" | 
+/**  The mod may not work as intended */
+"warning";
 
 export type ContentSettings = {
 	allow_adult_content?: boolean,

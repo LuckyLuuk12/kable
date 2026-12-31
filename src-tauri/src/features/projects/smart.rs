@@ -64,34 +64,27 @@ fn parse_semver(version_number: &str) -> Option<Version> {
     Version::parse(version_number).ok()
 }
 
+/// Order versions from newest to oldest.
+///
+/// Semantic ordering is only used when every version parses, to avoid mixing
+/// semantic ordering and date ordering in one comparator.
+pub fn sort_newest_first(versions: &mut [&ProjectVersion]) {
+    let by_date = |a: &ProjectVersion, b: &ProjectVersion| version_timestamp(&b.date_published).cmp(&version_timestamp(&a.date_published));
+
+    if versions.iter().all(|version| parse_semver(&version.version_number).is_some()) {
+        versions.sort_by(|a, b| parse_semver(&b.version_number).cmp(&parse_semver(&a.version_number)).then_with(|| by_date(a, b)));
+    } else {
+        versions.sort_by(|a, b| by_date(a, b));
+    }
+}
+
 pub fn latest_compatible_version<'a>(profile: &KableProfile, project: &'a Project) -> Option<&'a ProjectVersion> {
-    let compatible_versions: Vec<&ProjectVersion> =
+    let mut compatible_versions: Vec<&ProjectVersion> =
         project.versions.iter().filter(|version| is_version_compatible(profile, version, project.project_type)).collect();
 
-    if compatible_versions.is_empty() {
-        return None;
-    }
+    sort_newest_first(&mut compatible_versions);
 
-    // Use semantic ordering only when every compatible version parses.
-    // This avoids mixing semantic ordering and date ordering in one comparator.
-    let parsed_versions: Option<Vec<(&ProjectVersion, Version)>> = compatible_versions
-        .iter()
-        .map(|version| parse_semver(&version.version_number).map(|parsed| (*version, parsed)))
-        .collect();
-
-    if let Some(parsed_versions) = parsed_versions {
-        return parsed_versions
-            .into_iter()
-            .max_by(|(a_version, a_semver), (b_version, b_semver)| {
-                a_semver
-                    .cmp(b_semver)
-                    .then_with(|| version_timestamp(&a_version.date_published).cmp(&version_timestamp(&b_version.date_published)))
-            })
-            .map(|(version, _)| version);
-    }
-
-    // Fallback for projects whose compatible versions do not all use SemVer.
-    compatible_versions.into_iter().max_by_key(|version| version_timestamp(&version.date_published))
+    compatible_versions.first().copied()
 }
 
 /// Resolve an explicitly requested version or select the latest compatible

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { app, Icon, type KableProfile } from "#lib";
+import { app, Icon, type KableProfile, type ProfileVersion } from "#lib";
 import { clickSound, successSound } from "#lib/actions/index.js";
 import { MODAL_CONTEXT, type ModalContext } from "#lib/utils/modal.js";
 import { getContext, onMount } from "svelte";
@@ -16,6 +16,16 @@ let javaArgsString = $state(profile.settings.java_args?.join(" ") ?? "");
 let parametersJson = $state(JSON.stringify(profile.settings.parameters_map ?? {}, null, 2));
 let launchWithAccountSelection = $state(profile.settings.launch_with_account ?? "");
 
+const originalVersion = profile.version;
+const hasLoader = originalVersion.loader !== "vanilla";
+
+let loaderVersions = $state<ProfileVersion[]>([]);
+let loadingLoaderVersions = $state(hasLoader);
+let loaderVersionsError = $state(false);
+
+// The current version stays selectable while loading, offline, or once it's no longer published.
+let loaderOptions = $derived(loaderVersions.some((version) => version.id === originalVersion.id) ? loaderVersions : [originalVersion, ...loaderVersions]);
+
 let isSaving = $state(false);
 let copiedJson = $state(false);
 let error = $state<string | null>(null);
@@ -24,7 +34,34 @@ onMount(() => {
   void app.authService.init().catch((e: unknown) => {
     error = e instanceof Error ? e.message : "Failed to load authenticated accounts.";
   });
+
+  if (hasLoader) void loadLoaderVersions();
 });
+
+async function loadLoaderVersions(): Promise<void> {
+  try {
+    loaderVersions = await app.profilesService.listLoaderVersions(profileProp);
+  } catch {
+    loaderVersionsError = true;
+  } finally {
+    loadingLoaderVersions = false;
+  }
+}
+
+function selectLoaderVersion(id: string): void {
+  profile.version = loaderOptions.find((version) => version.id === id) ?? originalVersion;
+}
+
+function loaderVersionLabel(version: ProfileVersion): string {
+  // NeoForge's loader_version lacks the part that stands for the Minecraft version.
+  const label = version.loader === "neo_forge" ? version.id.replace(/^neoforge-/, "") : (version.loader_version ?? version.id);
+  const notes = [];
+
+  if (version.id === loaderVersions[0]?.id) notes.push("latest");
+  if (version.id === originalVersion.id) notes.push("current");
+
+  return notes.length > 0 ? `${label} (${notes.join(", ")})` : label;
+}
 
 let hasSelectedAccount = $derived(launchWithAccountSelection !== "" && app.authService.accounts.some((account) => account.local_id === launchWithAccountSelection));
 
@@ -227,6 +264,30 @@ function cancelEdit() {
       </div>
 
       <div class="optional-content">
+        {#if hasLoader}
+          <label class="form-field">
+            <span class="label-text">Loader version</span>
+
+            <select
+              value={profile.version.id}
+              disabled={loadingLoaderVersions || loaderVersions.length === 0 || isSaving}
+              onchange={(event) => selectLoaderVersion(event.currentTarget.value)}
+            >
+              {#each loaderOptions as version (version.id)}
+                <option value={version.id}>{loaderVersionLabel(version)}</option>
+              {/each}
+            </select>
+
+            {#if loadingLoaderVersions}
+              <span class="field-description">Loading loader versions…</span>
+            {:else if loaderVersionsError}
+              <span class="field-description">Could not load the available loader versions.</span>
+            {:else if profile.version.id !== originalVersion.id}
+              <span class="field-description">Mods may need another version of the loader. Validate compatibility on the Mods page after saving.</span>
+            {/if}
+          </label>
+        {/if}
+
         <label class="form-field">
           <span class="label-text">Launch with account</span>
 

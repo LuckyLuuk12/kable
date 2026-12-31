@@ -454,3 +454,71 @@ pub struct LikedProject {
     pub project_id: String,
     pub project_type: String,
 }
+
+/// Result of checking whether the enabled mods of a profile work together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CompatibilityReport {
+    /// The number of enabled mods that were checked
+    pub checked: u32,
+    /// Problems with the currently enabled mods
+    pub issues: Vec<CompatibilityIssue>,
+    /// What to change to get the most complete and up-to-date compatible set, empty if that set is already in use
+    pub changes: Vec<CompatibilityChange>,
+    /// Mods that stay on their current version although a newer one exists
+    pub held_back: Vec<CompatibilityHold>,
+    /// Set when updating the profile's mod loader would allow a better set
+    pub loader_notice: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CompatibilityHold {
+    pub title: String,
+    pub icon_url: Option<String>,
+    pub version: String,
+    /// Why the newer version can't be used
+    pub reason: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CompatibilitySeverity {
+    /// The game will not start, or the mod will not work
+    Error,
+    /// The mod may not work as intended
+    Warning,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CompatibilityIssue {
+    pub severity: CompatibilitySeverity,
+    pub title: String,
+    pub icon_url: Option<String>,
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CompatibilityAction {
+    Disable,
+    Downgrade,
+    Install,
+    Enable,
+    Update,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct CompatibilityChange {
+    pub action: CompatibilityAction,
+    pub title: String,
+    pub icon_url: Option<String>,
+    /// The Modrinth project, absent for mods that were not installed from Modrinth
+    pub project_id: Option<String>,
+    /// The file currently in the profile, absent when installing a new mod
+    pub filename: Option<String>,
+    pub current_version: Option<String>,
+    /// The version to download, absent when the current file is kept
+    pub target_version_id: Option<String>,
+    pub target_version: Option<String>,
+    /// Why the change is needed, if it is more than a plain update
+    pub reason: Option<String>,
+}

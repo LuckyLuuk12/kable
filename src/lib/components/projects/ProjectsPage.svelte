@@ -13,13 +13,14 @@ Provides:
 -->
 
 <script lang="ts">
-import { type KableProfile, type KableProject, type ProjectType, type UpdateMap, app, debug, error, Icon, warn } from "#lib";
+import { type CompatibilityChange, type KableProfile, type KableProject, type ProjectType, type UpdateMap, app, debug, error, Icon, warn } from "#lib";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
 import InstalledProjects from "./InstalledProjects.svelte";
 import LikedProjects from "./LikedProjects.svelte";
 import ProfilePicker from "./ProfilePicker.svelte";
+import ProjectCompatibilityModal from "./ProjectCompatibilityModal.svelte";
 import ProjectsBrowser from "./ProjectsBrowser.svelte";
 
 let {
@@ -43,6 +44,9 @@ let projectLabel = $derived(projectType === "mod" ? "Mods" : projectType === "re
 let refreshing = $state(false);
 let updatingAll = $state(false);
 let checkingUpdates = $state(false);
+let validating = $state(false);
+
+let busy = $derived(refreshing || updatingAll || checkingUpdates || validating);
 
 let availableUpdates = $state(0);
 // If we don't use state the installed cards don't get update border color.
@@ -134,7 +138,7 @@ async function checkForUpdates(): Promise<void> {
   const currentProfile = profile;
   const requestedType = projectType;
 
-  if (!currentProfile || checkingUpdates || updatingAll || refreshing) {
+  if (!currentProfile || busy) {
     return;
   }
 
@@ -155,7 +159,7 @@ async function refresh(): Promise<void> {
   const currentProfile = profile;
   const requestedType = projectType;
 
-  if (!currentProfile || refreshing || updatingAll || checkingUpdates) {
+  if (!currentProfile || busy) {
     return;
   }
 
@@ -200,7 +204,7 @@ async function updateAll(): Promise<void> {
   const currentProfile = profile;
   const requestedType = projectType;
 
-  if (!currentProfile || updatingAll || checkingUpdates || refreshing) {
+  if (!currentProfile || busy) {
     return;
   }
 
@@ -234,6 +238,59 @@ async function updateAll(): Promise<void> {
   } finally {
     updatingAll = false;
   }
+}
+
+async function validateCompatibility(): Promise<void> {
+  const currentProfile = profile;
+
+  if (!currentProfile || busy) {
+    return;
+  }
+
+  validating = true;
+
+  try {
+    const report = await app.projectsService.checkCompatibility(currentProfile);
+
+    if (profileId === currentProfile.id) {
+      void app.show(ProjectCompatibilityModal, {
+        profile: currentProfile,
+        report,
+        onApply: (changes: CompatibilityChange[]) => applyCompatibilityChanges(currentProfile, changes),
+      });
+    }
+  } catch (err) {
+    error("[ProjectsPage] Failed to validate compatibility for profile:", currentProfile.id, err);
+  } finally {
+    validating = false;
+  }
+}
+
+async function applyCompatibilityChanges(currentProfile: KableProfile, changes: CompatibilityChange[]): Promise<void> {
+  validating = true;
+
+  try {
+    await app.projectsService.applyCompatibilityChanges(currentProfile, changes);
+
+    // The changes are in place, so a failure from here on only affects what is displayed.
+    await reloadProjects(currentProfile.id).catch((err) => error("[ProjectsPage] Failed to reload projects for profile:", currentProfile.id, err));
+  } finally {
+    validating = false;
+  }
+}
+
+/**
+ * Shows the current state of a profile without fetching project details from Modrinth again.
+ */
+async function reloadProjects(requestedProfileId: string): Promise<void> {
+  await app.profilesService.refreshProfiles(true);
+
+  if (profileId !== requestedProfileId || !profile) {
+    return;
+  }
+
+  await app.projectsService.select(profile);
+  await refreshUpdateCount(profile);
 }
 
 function launch(): void {
@@ -358,12 +415,31 @@ $effect(() => {
 
       {#if profile}
         <div class="profile-actions">
+          {#if projectType === "mod"}
+            <button
+              class="update-all-btn"
+              class:updating={validating}
+              type="button"
+              onclick={validateCompatibility}
+              disabled={busy}
+              title="Check whether the enabled mods work together and find the best compatible set"
+            >
+              <Icon name="check" forceType="svg" size="sm" />
+
+              <span>Validate compatibility</span>
+
+              {#if validating}
+                <span class="update-progress" aria-hidden="true"></span>
+              {/if}
+            </button>
+          {/if}
+
           <button
             class="update-all-btn"
             class:updating={updatingAll || checkingUpdates}
             type="button"
             onclick={updateAll}
-            disabled={updatingAll || checkingUpdates || refreshing}
+            disabled={busy}
             aria-label={availableUpdates > 0 ? `Update all ${projectLabel.toLowerCase()} (${availableUpdates})` : `Check for ${projectLabel.toLowerCase()} updates`}
             title={availableUpdates > 0 ? `Update all ${availableUpdates} ${projectLabel.toLowerCase()}` : `Check for ${projectLabel.toLowerCase()} updates`}
           >
@@ -405,7 +481,7 @@ $effect(() => {
             class="refresh-btn"
             type="button"
             onclick={refresh}
-            disabled={refreshing || updatingAll || checkingUpdates}
+            disabled={busy}
             class:loading={refreshing}
             aria-label="Refresh"
             title="Refresh"

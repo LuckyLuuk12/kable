@@ -1,8 +1,8 @@
-use crate::features::profiles::{create, import, management, shortcut};
+use crate::features::profiles::{create, import, loader_version, management, shortcut};
 use crate::integrations::loaders;
 use api_types::profiles::CreateProfileRequest;
 use api_types::{
-    profiles::{KableProfile, Versions},
+    profiles::{KableProfile, ProfileVersion, Versions},
     projects::KableProject,
 };
 
@@ -27,7 +27,14 @@ pub async fn delete_profile(id: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn modify_profile(old_profile: KableProfile, new_profile: KableProfile) -> Result<KableProfile, String> {
-    management::modify_profile(old_profile, new_profile).await
+    loader_version::save_edited_profile(old_profile, new_profile).await
+}
+
+/// Lists the versions a profile's mod loader can be changed to, newest first.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_loader_versions(profile: KableProfile) -> Result<Vec<ProfileVersion>, String> {
+    loader_version::list_loader_versions(&profile).await
 }
 
 #[tauri::command]

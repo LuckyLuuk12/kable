@@ -50,7 +50,7 @@ pub async fn list_all_projects() -> Result<HashMap<ProjectType, Vec<KableProject
     Ok(all_projects)
 }
 
-async fn folder_for_project_type(project_type: ProjectType) -> Result<std::path::PathBuf, String> {
+pub(super) async fn folder_for_project_type(project_type: ProjectType) -> Result<std::path::PathBuf, String> {
     let projects_dir = fs::projects_dir()?;
 
     let type_folder_name = match project_type {
@@ -96,7 +96,7 @@ async fn find_profile_project_filenames(
         .collect())
 }
 
-async fn cleanup_unreferenced_project_files(project_type: ProjectType, filenames: &[String]) -> Result<(), String> {
+pub(super) async fn cleanup_unreferenced_project_files(project_type: ProjectType, filenames: &[String]) -> Result<(), String> {
     if filenames.is_empty() {
         return Ok(());
     }

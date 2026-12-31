@@ -2,10 +2,13 @@ use std::collections::HashMap;
 
 use api_types::{
     profiles::KableProfile,
-    projects::{KableProject, ModrinthResults, ProfileProjects, Project, ProjectSearch, ProjectType, ResolvedDependency, UpdateMap},
+    projects::{
+        CompatibilityChange, CompatibilityReport, KableProject, ModrinthResults, ProfileProjects, Project, ProjectSearch, ProjectType,
+        ResolvedDependency, UpdateMap,
+    },
 };
 
-use crate::features::projects::{browser, dependencies, liked, management};
+use crate::features::projects::{browser, compatibility, dependencies, liked, management};
 
 #[tauri::command]
 #[specta::specta]
@@ -62,6 +65,18 @@ pub async fn update_project(profile: KableProfile, kable_project: KableProject, 
 #[specta::specta]
 pub async fn update_all_projects(profile: KableProfile, project_type: ProjectType) -> Result<Vec<KableProject>, String> {
     management::update_all_projects(profile, project_type).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn check_mod_compatibility(profile: KableProfile) -> Result<CompatibilityReport, String> {
+    compatibility::check_compatibility(profile).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn apply_compatibility_changes(profile: KableProfile, changes: Vec<CompatibilityChange>) -> Result<(), String> {
+    compatibility::apply_compatibility_changes(profile, changes).await
 }
 
 #[tauri::command]

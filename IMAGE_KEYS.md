@@ -49,6 +49,7 @@ If you want to override a key with a custom image, place a file named `<key>.<ex
 | check | [AccountManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/auth/AccountManager.svelte#L176) | <pre><code class="language-html">&lt;Icon name="check" size="sm" /&gt;</code></pre> |
 | check | [CreateProfileModal](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/CreateProfileModal.svelte#L446) | <pre><code class="language-html">&lt;Icon name="check" size="sm" forceType="svg" /&gt;</code></pre> |
 | check | [LikedProjects](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/LikedProjects.svelte#L290) | <pre><code class="language-html">&lt;Icon name="check" forceType="svg" size="sm" /&gt;</code></pre> |
+| check | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L427) | <pre><code class="language-html">&lt;Icon name="check" forceType="svg" size="sm" /&gt;</code></pre> |
 | check | [SkinSelection](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/skins/SkinSelection.svelte#L333) | <pre><code class="language-html">&lt;Icon name="check" forceType="svg" size="sm" /&gt;</code></pre> |
 | check | [SkinSelection](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/skins/SkinSelection.svelte#L338) | <pre><code class="language-html">&lt;Icon name="check" forceType="svg" size="sm" /&gt;</code></pre> |
 | check | [SkinSelection](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/skins/SkinSelection.svelte#L476) | <pre><code class="language-html">&lt;Icon name="check" forceType="svg" size="sm" /&gt;</code></pre> |
@@ -94,6 +95,7 @@ If you want to override a key with a custom image, place a file named `<key>.<ex
 | copy | [SymlinkManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/SymlinkManager.svelte#L202) | <pre><code class="language-html">&lt;Icon name="copy" forceType="svg" size="sm" /&gt;</code></pre> |
 | copy | [SymlinkManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/SymlinkManager.svelte#L209) | <pre><code class="language-html">&lt;Icon name="copy" forceType="svg" size="sm" /&gt;</code></pre> |
 | cube | [ProfilesList](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/ProfilesList.svelte#L184) | <pre><code class="language-html">&lt;Icon name="cube" size="xl" /&gt;</code></pre> |
+| cube | [ProjectCompatibilityModal](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectCompatibilityModal.svelte#L79) | <pre><code class="language-html">&lt;span class="icon-placeholder"&gt;&lt;Icon name="cube" forceType="svg" size="sm" /&gt;&lt;/span&gt;</code></pre> |
 | cube | [Accounts Page](https://github.com/LuckyLuuk12/kable/blob/main/src/routes/accounts/+page.svelte#L127) | <pre><code class="language-html">&lt;Icon name="cube" size="md" /&gt;</code></pre> |
 | cube | [Accounts Page](https://github.com/LuckyLuuk12/kable/blob/main/src/routes/accounts/+page.svelte#L196) | <pre><code class="language-html">&lt;Icon name="cube" size="md" /&gt;</code></pre> |
 | database | [AdvancedPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/AdvancedPage.svelte#L19) | <pre><code class="language-html">&lt;Icon name="database" forceType="svg" size="sm" /&gt;</code></pre> |
@@ -169,7 +171,7 @@ If you want to override a key with a custom image, place a file named `<key>.<ex
 | memory | [RamAllocation](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/RamAllocation.svelte#L597) | <pre><code class="language-html">&lt;Icon name="memory" forceType="svg" /&gt;</code></pre> |
 | minimize | [Profiles Page](https://github.com/LuckyLuuk12/kable/blob/main/src/routes/profiles/+page.svelte#L67) | <pre><code class="language-html">&lt;Icon name="minimize" size="md" /&gt;</code></pre> |
 | play | [PlayButton](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/PlayButton.svelte#L41) | <pre><code class="language-html">&lt;Icon name="play" size="md" forceType="svg" /&gt;</code></pre> |
-| play | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L417) | <pre><code class="language-html">&lt;Icon name="play" forceType="svg" size="sm" /&gt;</code></pre> |
+| play | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L493) | <pre><code class="language-html">&lt;Icon name="play" forceType="svg" size="sm" /&gt;</code></pre> |
 | play | [Accounts Page](https://github.com/LuckyLuuk12/kable/blob/main/src/routes/accounts/+page.svelte#L184) | <pre><code class="language-html">&lt;Icon name="play" size="md" /&gt;</code></pre> |
 | plus | [SymlinkManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/SymlinkManager.svelte#L146) | <pre><code class="language-html">&lt;Icon name="plus" forceType="svg" size="sm" /&gt;</code></pre> |
 | plus | [SymlinkManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/SymlinkManager.svelte#L171) | <pre><code class="language-html">&lt;Icon name="plus" forceType="svg" size="sm" /&gt;</code></pre> |
@@ -190,8 +192,8 @@ If you want to override a key with a custom image, place a file named `<key>.<ex
 | refresh | [ProfilesList](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/ProfilesList.svelte#L262) | <pre><code class="language-html">&lt;Icon name="refresh" size="sm" className="spin" forceType="svg" /&gt;</code></pre> |
 | refresh | [ProfilesList](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/profiles/ProfilesList.svelte#L396) | <pre><code class="language-html">&lt;Icon name="refresh" size="sm" className="spin" forceType="svg" /&gt;</code></pre> |
 | refresh | [LikedProjects](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/LikedProjects.svelte#L243) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
-| refresh | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L378) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
-| refresh | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L413) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
+| refresh | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L454) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
+| refresh | [ProjectsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/projects/ProjectsPage.svelte#L489) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
 | refresh | [SkinsPage](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/skins/SkinsPage.svelte#L98) | <pre><code class="language-html">&lt;Icon name="refresh" forceType="svg" size="sm" /&gt;</code></pre> |
 | refresh | [Profiles Page](https://github.com/LuckyLuuk12/kable/blob/main/src/routes/profiles/+page.svelte#L50) | <pre><code class="language-html">&lt;Icon name="refresh" size="md" forceType="svg" /&gt;</code></pre> |
 | search | [CacheManager](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/advanced/CacheManager.svelte#L263) | <pre><code class="language-html">&lt;Icon name="search" forceType="svg" size="sm" /&gt;</code></pre> |
@@ -246,4 +248,4 @@ If you want to override a key with a custom image, place a file named `<key>.<ex
 | x | [UpdateModal](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/UpdateModal.svelte#L167) | <pre><code class="language-html">&lt;Icon name="x" size="md" forceType="svg" /&gt;</code></pre> |
 | zap | [LogsToolbar](https://github.com/LuckyLuuk12/kable/blob/main/src/lib/components/logs/LogsToolbar.svelte#L106) | <pre><code class="language-html">&lt;Icon name="zap" size="sm" /&gt;</code></pre> |
 
-_Generated: 2026-12-17T13:19:40.296Z_
+_Generated: 2026-12-31T15:32:14.813Z_
