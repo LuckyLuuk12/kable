@@ -1,5 +1,6 @@
 <script lang="ts">
 import { app, error, Icon, launchSound } from "#lib";
+import LoadingText from "#lib/components/pranks/LoadingText.svelte";
 
 let isLaunching = $derived(app.launcherService.launching);
 
@@ -36,7 +37,7 @@ async function launch() {
   <button class="play-button" onclick={launch} use:launchSound disabled={isLaunching}>
     {#if isLaunching}
       <Icon name="refresh" size="md" forceType="svg" className="spin" />
-      <span>Launching...</span>
+      <LoadingText text="Launching..." />
     {:else}
       <Icon name="play" size="md" forceType="svg" />
       <span>Play Minecraft</span>

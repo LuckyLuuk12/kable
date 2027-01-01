@@ -3,8 +3,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use sha1::{Digest, Sha1};
-
 use ferinth::{
     structures::{
         project::ProjectType as FerinthProjectType,
@@ -17,14 +15,17 @@ use ferinth::{
     },
     Ferinth,
 };
-use futures::future::join_all;
+use futures::{future::join_all, stream, StreamExt, TryStreamExt};
 use kable_macros::persistent_cache;
 
-use crate::Logger;
+use crate::{system::download::FileDownload, Logger};
 use api_types::projects::{
     ClientSide, DependencyType, Facet, FacetField, FacetGroup, FacetOperator, FileType, ModrinthResults, Project, ProjectSearch,
     ProjectType, ProjectVersion, SearchIndex, ServerSide, Status, VersionDependency, VersionFile, VersionFileHashes, VersionType,
 };
+
+/// Simultaneous requests to Modrinth.
+const CONCURRENT_REQUESTS: usize = 8;
 
 fn client() -> Ferinth<()> {
     Ferinth::<()>::new("Kable", Some(env!("CARGO_PKG_VERSION")), Some("https://kable.kablan.nl"))
@@ -150,7 +151,7 @@ async fn convert_search_hit(value: ferinth::structures::search::SearchHit) -> Pr
         client_side: convert_client_side(value.client_side),
         server_side: convert_server_side(value.server_side),
         project_type: convert_project_type(value.project_type),
-        downloads: i32::try_from(value.downloads).unwrap_or(0),
+        downloads: u32::try_from(value.downloads).unwrap_or(u32::MAX),
         icon_url: Some(value.icon_url.map(|c| c.to_string())),
         color: Some(value.color.map(|c| i32::try_from(c).unwrap_or(0))),
         thread_id: None,
@@ -159,7 +160,7 @@ async fn convert_search_hit(value: ferinth::structures::search::SearchHit) -> Pr
         author: value.author,
         display_categories: Some(value.display_categories),
         versions: Vec::new(),
-        follows: i32::try_from(value.follows).unwrap_or(0),
+        follows: u32::try_from(value.follows).unwrap_or(u32::MAX),
         date_created: value.date_created.to_string(),
         date_modified: value.date_modified.to_string(),
         latest_version: Some(value.latest_version),
@@ -190,10 +191,9 @@ async fn add_version_data(projects: Vec<Project>, project_search: ProjectSearch)
 
     let game_versions = if game_version_refs.is_empty() { None } else { Some(game_version_refs.as_slice()) };
 
-    let client = client();
-    let mut results = Vec::with_capacity(projects.len());
+    let client = &client();
 
-    for mut project in projects {
+    let requests = projects.into_iter().map(|mut project| async move {
         let versions = client
             .version_list_filtered(&project.project_id, loaders, game_versions, None)
             .await
@@ -201,10 +201,10 @@ async fn add_version_data(projects: Vec<Project>, project_search: ProjectSearch)
 
         project.versions = versions.into_iter().map(convert_version).collect();
 
-        Logger::debug(&format!("Added version data for project {}: {} versions", project.project_id, project.versions.len()), None);
+        Ok::<_, String>(project)
+    });
 
-        results.push(project);
-    }
+    let results: Vec<Project> = stream::iter(requests).buffered(CONCURRENT_REQUESTS).try_collect().await?;
 
     Logger::debug(&format!("Added version data for {} projects", results.len()), None);
 
@@ -248,7 +248,7 @@ fn convert_project(value: ferinth::structures::project::Project, versions: Vec<P
         client_side: convert_client_side(value.client_side),
         server_side: convert_server_side(value.server_side),
         project_type: convert_project_type(value.project_type),
-        downloads: i32::try_from(value.downloads).unwrap_or(0),
+        downloads: u32::try_from(value.downloads).unwrap_or(u32::MAX),
         icon_url: Some(value.icon_url.map(|url| url.to_string())),
         color: Some(value.color.map(|color| i32::try_from(color).unwrap_or(0))),
         thread_id: Some(value.thread_id.to_string()),
@@ -257,7 +257,7 @@ fn convert_project(value: ferinth::structures::project::Project, versions: Vec<P
         author: value.team.to_string(),
         display_categories: Some(value.additional_categories),
         versions,
-        follows: i32::try_from(value.followers).unwrap_or(0),
+        follows: u32::try_from(value.followers).unwrap_or(u32::MAX),
         date_created: value.published.to_string(),
         date_modified: value.updated.to_string(),
         latest_version: None,
@@ -365,7 +365,7 @@ fn convert_version(value: FerinthVersion) -> ProjectVersion {
         project_id: value.project_id,
         author_id: value.author_id,
         date_published: value.date_published.to_string(),
-        downloads: i32::try_from(value.downloads).unwrap_or(-1),
+        downloads: u32::try_from(value.downloads).unwrap_or(u32::MAX),
         changelog_url: None,
         files: value.files.into_iter().map(convert_version_file).collect(),
     }
@@ -386,7 +386,7 @@ fn convert_version_file(value: FerinthVersionFile) -> VersionFile {
         url: value.url.to_string(),
         filename: value.filename,
         primary: value.primary,
-        size: i32::try_from(value.size).unwrap_or(-1),
+        size: u64::try_from(value.size).unwrap_or(0),
         file_type: Some(value.file_type.map(convert_file_type)),
     }
 }
@@ -442,7 +442,6 @@ pub async fn download_project(project: &Project, version_id: Option<&str>, paren
         .await
         .map_err(|error| format!("Failed to create download directory {}: {}", parent_folder.display(), error))?;
 
-    let http = reqwest::Client::new();
     let mut staged: Vec<(PathBuf, PathBuf, String)> = Vec::with_capacity(ordered_indices.len());
     let mut committed: Vec<PathBuf> = Vec::new();
 
@@ -465,27 +464,14 @@ pub async fn download_project(project: &Project, version_id: Option<&str>, paren
 
             let temp = parent_folder.join(format!(".{}.kable-download-{}-{}.tmp", file.filename, version_id, ordinal));
 
-            let response = http
-                .get(&file.url)
-                .send()
-                .await
-                .map_err(|error| format!("Failed to download {}: {}", file.filename, error))?
-                .error_for_status()
-                .map_err(|error| format!("HTTP error downloading {}: {}", file.filename, error))?;
-
-            let bytes = response.bytes().await.map_err(|error| format!("Failed to read download for {}: {}", file.filename, error))?;
-
-            if file.size >= 0 && bytes.len() != file.size as usize {
-                return Err(format!("Size mismatch for {}: expected {} bytes, received {}", file.filename, file.size, bytes.len()));
-            }
-
-            if let Some(expected_sha1) = file.hashes.sha1.as_deref() {
-                let actual_sha1 = format!("{:x}", Sha1::digest(&bytes));
-
-                if !expected_sha1.eq_ignore_ascii_case(&actual_sha1) {
-                    return Err(format!("SHA-1 mismatch for {}: expected {}, received {}", file.filename, expected_sha1, actual_sha1));
-                }
-            }
+            let download = FileDownload {
+                url: file.url.clone(),
+                path: target.clone(),
+                size: Some(file.size).filter(|size| *size > 0),
+                sha1: file.hashes.sha1.clone(),
+                ..Default::default()
+            };
+            let bytes = download.bytes().await?;
 
             tokio::fs::write(&temp, &bytes).await.map_err(|error| format!("Failed to stage {}: {}", file.filename, error))?;
 
@@ -560,7 +546,7 @@ pub async fn download_project(project: &Project, version_id: Option<&str>, paren
     }
 }
 
-#[persistent_cache(parent = "modrinth", ttl_secs = 1209600)]
+#[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_categories() -> Result<Vec<String>, String> {
     client()
         .tag_list_categories()
@@ -569,7 +555,7 @@ pub async fn get_categories() -> Result<Vec<String>, String> {
         .map_err(|e| format!("Failed to get Modrinth categories: {e}"))
 }
 
-#[persistent_cache(parent = "modrinth", ttl_secs = 1209600)]
+#[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_loaders() -> Result<Vec<String>, String> {
     client()
         .tag_list_loaders()
@@ -578,7 +564,7 @@ pub async fn get_loaders() -> Result<Vec<String>, String> {
         .map_err(|e| format!("Failed to get Modrinth loaders: {e}"))
 }
 
-#[persistent_cache(parent = "modrinth", ttl_secs = 1209600)]
+#[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_game_versions() -> Result<Vec<String>, String> {
     client()
         .tag_list_game_versions()
@@ -587,12 +573,12 @@ pub async fn get_game_versions() -> Result<Vec<String>, String> {
         .map_err(|e| format!("Failed to get Modrinth game versions: {e}"))
 }
 
-#[persistent_cache(parent = "modrinth", ttl_secs = 1209600)]
+#[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_project_types() -> Result<Vec<String>, String> {
     client().tag_list_project_types().await.map_err(|e| format!("Failed to get Modrinth project types: {e}"))
 }
 
-#[persistent_cache(parent = "modrinth", ttl_secs = 1209600)]
+#[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_side_types() -> Result<Vec<String>, String> {
     client()
         .tag_list_side_types()

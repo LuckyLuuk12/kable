@@ -51,16 +51,28 @@ pub async fn load_directory(path: impl AsRef<Path>) -> Result<WorldRegionStorage
     })
 }
 
+/// Reads only the chunk table, because region files take many megabytes.
+async fn read_header(path: &Path) -> Result<(Vec<u8>, std::fs::Metadata), String> {
+    use tokio::io::AsyncReadExt;
+
+    let describe = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::UnexpectedEof => format!("Region file is smaller than its required header: {}", path.display()),
+        _ => format!("Failed to read region file {}: {error}", path.display()),
+    };
+
+    let mut file = tokio::fs::File::open(path).await.map_err(describe)?;
+    let metadata = file.metadata().await.map_err(describe)?;
+    let mut header = vec![0; HEADER_SIZE as usize];
+
+    file.read_exact(&mut header).await.map_err(describe)?;
+
+    Ok((header, metadata))
+}
+
 pub async fn load(path: impl AsRef<Path>, x: i32, z: i32) -> Result<WorldRegion, String> {
     let path = path.as_ref();
 
-    let data = crate::system::fs::read(path).await?;
-
-    if data.len() < HEADER_SIZE as usize {
-        return Err(format!("Region file is smaller than its required header: {}", path.display()));
-    }
-
-    let metadata = tokio::fs::metadata(path).await.map_err(|e| format!("Failed to read region metadata: {e}"))?;
+    let (data, metadata) = read_header(path).await?;
 
     let mut chunks = Vec::with_capacity(CHUNK_COUNT);
     let mut chunk_count = 0i32;
@@ -115,11 +127,7 @@ pub async fn load_chunk(path: impl AsRef<Path>, local_x: u8, local_z: u8) -> Res
     }
 
     let path = path.as_ref();
-    let data = crate::system::fs::read(path).await?;
-
-    if data.len() < HEADER_SIZE as usize {
-        return Err("Region file is smaller than its header".into());
-    }
+    let (data, metadata) = read_header(path).await?;
 
     let index = local_z as usize * 32 + local_x as usize;
     let location_offset = index * 4;
@@ -136,31 +144,25 @@ pub async fn load_chunk(path: impl AsRef<Path>, local_x: u8, local_z: u8) -> Res
     let timestamp =
         u32::from_be_bytes([data[timestamp_offset], data[timestamp_offset + 1], data[timestamp_offset + 2], data[timestamp_offset + 3]]);
 
-    let start = sector_offset as usize * SECTOR_SIZE as usize;
-    let end = start + sector_count as usize * SECTOR_SIZE as usize;
+    let start = u64::from(sector_offset) * SECTOR_SIZE;
+    let allocated = u64::from(sector_count) * SECTOR_SIZE;
 
-    if end > data.len() {
+    if start + allocated > metadata.len() {
         return Err(format!("Chunk extends beyond region file: {}", path.display()));
     }
 
-    if start + 5 > data.len() {
-        return Err("Chunk header is incomplete".into());
-    }
-
-    let length = u32::from_be_bytes([data[start], data[start + 1], data[start + 2], data[start + 3]]);
+    let data = read_sectors(path, start, allocated as usize).await?;
+    let length = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
 
     if length < 1 {
         return Err("Invalid chunk length: missing compression byte".into());
     }
 
-    let compression = WorldChunkCompression::from_id(data[start + 4])?;
+    let compression = WorldChunkCompression::from_id(data[4])?;
 
-    let compressed_end = start
-        .checked_add(4)
-        .and_then(|value| value.checked_add(length as usize))
-        .ok_or_else(|| "Invalid chunk length".to_string())?;
+    let compressed_end = length as usize + 4;
 
-    if compressed_end > end || compressed_end > data.len() {
+    if compressed_end > data.len() {
         return Err("Chunk data extends beyond allocated sectors".into());
     }
 
@@ -176,8 +178,22 @@ pub async fn load_chunk(path: impl AsRef<Path>, local_x: u8, local_z: u8) -> Res
         timestamp: if timestamp == 0 { None } else { Some(timestamp.to_string()) },
         compression: Some(compression),
         compressed_size: Some(compressed_size as i32),
-        data: Some(data[start + 5..compressed_end].to_vec()),
+        data: Some(data[5..compressed_end].to_vec()),
     })
+}
+
+/// Reads the sectors of one chunk. There is at least one, so the result always has a chunk header.
+async fn read_sectors(path: &Path, start: u64, length: usize) -> Result<Vec<u8>, String> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+    let describe = |error: std::io::Error| format!("Failed to read chunk from {}: {error}", path.display());
+    let mut file = tokio::fs::File::open(path).await.map_err(describe)?;
+    let mut data = vec![0; length];
+
+    file.seek(std::io::SeekFrom::Start(start)).await.map_err(describe)?;
+    file.read_exact(&mut data).await.map_err(describe)?;
+
+    Ok(data)
 }
 
 fn parse_region_filename(path: &Path) -> Option<(i32, i32)> {
@@ -200,4 +216,35 @@ fn parse_region_filename(path: &Path) -> Option<(i32, i32)> {
 
 fn read_u24(bytes: &[u8]) -> u32 {
     ((bytes[0] as u32) << 16) | ((bytes[1] as u32) << 8) | bytes[2] as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reads_chunks_from_a_region_file() {
+        let folder = tempfile::tempdir().expect("a temporary folder can be created");
+        let path = folder.path().join("r.1.-1.mca");
+
+        // Chunk (3, 2) in the sector after the header: 4 bytes long, zlib, "abc".
+        let mut file = vec![0; SECTOR_SIZE as usize * 3];
+        let entry = (2 * 32 + 3) * 4;
+        file[entry..entry + 4].copy_from_slice(&[0, 0, 2, 1]);
+        file[SECTOR_SIZE as usize + entry..SECTOR_SIZE as usize + entry + 4].copy_from_slice(&7u32.to_be_bytes());
+        file[HEADER_SIZE as usize..HEADER_SIZE as usize + 8].copy_from_slice(&[0, 0, 0, 4, 2, b'a', b'b', b'c']);
+        std::fs::write(&path, &file).expect("the file can be written");
+
+        let region = load(&path, 1, -1).await.expect("the region is valid");
+        assert_eq!((region.chunk_count, region.chunks[0].x, region.chunks[0].z), (1, 35, -30));
+        assert_eq!(region.size, file.len().to_string());
+
+        let chunk = load_chunk(&path, 3, 2).await.expect("the chunk is valid");
+        assert_eq!(chunk.data.as_deref(), Some(b"abc".as_slice()));
+        assert_eq!(chunk.timestamp.as_deref(), Some("7"));
+        assert!(load_chunk(&path, 0, 0).await.is_err());
+
+        std::fs::write(&path, "short").expect("the file can be written");
+        assert!(load(&path, 1, -1).await.is_err_and(|error| error.contains("smaller than")));
+    }
 }

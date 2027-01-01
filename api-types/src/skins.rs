@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt, str::FromStr};
 
 #[derive(Debug, Serialize, Deserialize, Clone, specta::Type)]
 pub struct AccountCape {
@@ -31,12 +31,27 @@ impl SkinModel {
             Self::Slim => "slim",
         }
     }
+}
 
-    pub fn from_api_string(value: &str) -> Option<Self> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseSkinModelError(String);
+
+impl fmt::Display for ParseSkinModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "unknown skin model '{}'", self.0)
+    }
+}
+
+impl std::error::Error for ParseSkinModelError {}
+
+impl FromStr for SkinModel {
+    type Err = ParseSkinModelError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.to_ascii_lowercase().as_str() {
-            "classic" | "steve" => Some(Self::Classic),
-            "slim" | "alex" => Some(Self::Slim),
-            _ => None,
+            "classic" | "steve" => Ok(Self::Classic),
+            "slim" | "alex" => Ok(Self::Slim),
+            _ => Err(ParseSkinModelError(value.to_string())),
         }
     }
 }

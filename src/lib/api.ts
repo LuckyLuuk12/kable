@@ -5,9 +5,10 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startAuthentication: () => typedError<DeviceCodeResponse, string>(__TAURI_INVOKE("start_authentication")),
-	pollAuthentication: (deviceCode: string) => typedError<MicrosoftToken, string>(__TAURI_INVOKE("poll_authentication", { deviceCode })),
-	authenticate: (token: MicrosoftToken) => typedError<KableAccount, string>(__TAURI_INVOKE("authenticate", { token })),
+	/**  Waits until the user has confirmed the code in their browser, and adds their account. */
+	completeAuthentication: (deviceCode: string) => typedError<KableAccount, string>(__TAURI_INVOKE("complete_authentication", { deviceCode })),
 	listAccounts: () => typedError<KableAccount[], string>(__TAURI_INVOKE("list_accounts")),
+	/**  Adds an account that is not from this API: those come without the tokens that have to be saved. */
 	addAccount: (account: KableAccount) => typedError<null, string>(__TAURI_INVOKE("add_account", { account })),
 	removeAccount: (account: KableAccount) => typedError<KableAccount[], string>(__TAURI_INVOKE("remove_account", { account })),
 	setActiveAccount: (account: KableAccount) => typedError<null, string>(__TAURI_INVOKE("set_active_account", { account })),
@@ -108,6 +109,14 @@ export const commands = {
 	exportProfile: (profile: KableProfile, destination: string) => typedError<string, string>(__TAURI_INVOKE("export_profile", { profile, destination })),
 	createDesktopShortcut: (profile: KableProfile) => typedError<string, string>(__TAURI_INVOKE("create_desktop_shortcut", { profile })),
 	browse: (profile: KableProfile, search: ProjectSearch, smartFilter: boolean, projectType: ProjectType) => typedError<ModrinthResults, string>(__TAURI_INVOKE("browse", { profile, search, smartFilter, projectType })),
+	/**
+	 *  Lists running and recently finished activities, newest first.
+	 * 
+	 *  Changes are announced with the `activities-updated` event, which carries the same list.
+	 */
+	listActivities: () => typedError<Activity[], string>(__TAURI_INVOKE("list_activities")),
+	/**  Removes finished activities from the list. */
+	clearFinishedActivities: () => typedError<null, string>(__TAURI_INVOKE("clear_finished_activities")),
 	listProfileProjects: (profile: KableProfile, enabled: boolean, forceRefresh: boolean) => typedError<Partial<{ [key in ProjectType]: KableProject[] }>, string>(__TAURI_INVOKE("list_profile_projects", { profile, enabled, forceRefresh })),
 	removeProject: (profile: KableProfile, kableProject: KableProject) => typedError<KableProject, string>(__TAURI_INVOKE("remove_project", { profile, kableProject })),
 	addProjectToProfile: (profile: KableProfile, project: Project, versionId: string | null) => typedError<KableProject, string>(__TAURI_INVOKE("add_project_to_profile", { profile, project, versionId })),
@@ -125,9 +134,9 @@ export const commands = {
 	resolveProjectDependencies: (profile: KableProfile, project: Project, versionId: string) => typedError<ResolvedDependency[], string>(__TAURI_INVOKE("resolve_project_dependencies", { profile, project, versionId })),
 	listProfileProjectsWithStatus: (profile: KableProfile, forceRefresh: boolean) => typedError<ProfileProjects, string>(__TAURI_INVOKE("list_profile_projects_with_status", { profile, forceRefresh })),
 	listLikedProjects: () => typedError<Project[], string>(__TAURI_INVOKE("list_liked_projects")),
-	likeProject: (projectId: string, projectType: string) => typedError<boolean, string>(__TAURI_INVOKE("like_project", { projectId, projectType })),
-	unlikeProject: (projectId: string, projectType: string) => typedError<boolean, string>(__TAURI_INVOKE("unlike_project", { projectId, projectType })),
-	toggleLike: (projectId: string, projectType: string) => typedError<boolean, string>(__TAURI_INVOKE("toggle_like", { projectId, projectType })),
+	likeProject: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("like_project", { projectId, projectType })),
+	unlikeProject: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("unlike_project", { projectId, projectType })),
+	toggleLike: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("toggle_like", { projectId, projectType })),
 	getPlayerProfile: (account: KableAccount) => typedError<PlayerProfile, string>(__TAURI_INVOKE("get_player_profile", { account })),
 	getCurrentSkinInfo: (account: KableAccount) => typedError<CurrentSkin, string>(__TAURI_INVOKE("get_current_skin_info", { account })),
 	getAllAccountSkins: (account: KableAccount) => typedError<AccountSkin[], string>(__TAURI_INVOKE("get_all_account_skins", { account })),
@@ -170,7 +179,12 @@ export const commands = {
 	clearLogs: (instanceId: string | null) => typedError<null, string>(__TAURI_INVOKE("clear_logs", { instanceId })),
 	closeLogInstance: (instanceId: string) => typedError<boolean, string>(__TAURI_INVOKE("close_log_instance", { instanceId })),
 	closeFinishedLogInstances: () => typedError<null, string>(__TAURI_INVOKE("close_finished_log_instances")),
-	checkLauncherUpdates: (includePrerelease: boolean) => typedError<UpdateData, string>(__TAURI_INVOKE("check_launcher_updates", { includePrerelease })),
+	checkLauncherUpdates: (includePrerelease: boolean) => typedError<{
+	version: string,
+	date: string | null,
+	body: string,
+	current_version: string,
+} | null, string>(__TAURI_INVOKE("check_launcher_updates", { includePrerelease })),
 	installLauncherUpdate: (includePrerelease: boolean) => typedError<null, string>(__TAURI_INVOKE("install_launcher_update", { includePrerelease })),
 	downloadLauncherUpdate: (includePrerelease: boolean) => typedError<string, string>(__TAURI_INVOKE("download_launcher_update", { includePrerelease })),
 	applyDownloadedUpdate: () => typedError<null, string>(__TAURI_INVOKE("apply_downloaded_update")),
@@ -202,6 +216,37 @@ export type AccountSkin = {
 	is_current: boolean,
 	uploaded_date: number | null,
 };
+
+/**  One operation the user started, such as launching a profile. */
+export type Activity = {
+	id: number,
+	title: string,
+	/**  What the operation is doing right now */
+	phase: string | null,
+	state: ActivityState,
+	/**  Why the operation failed */
+	error: string | null,
+	/**  Completed fraction (0 to 1) of the current phase, if it can be measured */
+	progress: number | null,
+	bytes_done: number | null,
+	/**  Zero when unknown */
+	bytes_total: number | null,
+	files_done: number,
+	/**  Zero when nothing is downloaded in the current phase */
+	files_total: number,
+	bytes_per_second: number | null,
+	/**  The longest-running downloads in flight, see `active_downloads` for their number */
+	downloads: ActivityDownload[],
+	active_downloads: number,
+};
+
+export type ActivityDownload = {
+	name: string,
+	bytes_done: number | null,
+	bytes_total: number | null,
+};
+
+export type ActivityState = "running" | "succeeded" | "failed";
 
 export type AdvancedSettings = {
 	enable_advanced_features?: boolean,
@@ -354,6 +399,11 @@ export type DeviceCodeResponse = {
 	interval: number,
 };
 
+/**  Whether the backgrounds of events move. */
+export type EventAnimations = 
+/**  Follows the animation setting of the operating system. */
+"system" | "always" | "never";
+
 export type ExternalLauncher = "prism_launcher" | "multi_mc" | "minecraft_launcher" | "modrinth_app" | "curse_forge" | "other";
 
 export type Facet = {
@@ -487,6 +537,7 @@ export type KableProfileMetadata = {
 	created: string,
 	last_used: string,
 	favorite: boolean,
+	/**  Exported to TypeScript as a plain `number`, which is exact for far longer than anyone can play */
 	total_time_played_ms: number,
 	description: string | null,
 	times_launched: number,
@@ -593,16 +644,10 @@ export type LoggingSettings = {
 	dedupe_window_size?: number,
 };
 
-export type MicrosoftToken = {
-	access_token: string,
-	expires_at: string,
-	/**  Raw refresh token from device code flow. Should be encrypted if stored persistently!! */
-	refresh_token: string | null,
-};
-
 export type MiscSettings = {
 	/**  I keep this mostly undocumented because it is open-source and I don't want to spoil the fun features (: */
 	enable_fun?: boolean,
+	event_animations?: EventAnimations,
 };
 
 export type ModpackSource = 
@@ -835,7 +880,8 @@ export type SoundSettings = {
 };
 
 export type SoundpackMetadata = {
-	id: string,
+	/**  Optional: `soundpack.json` does not need one. */
+	id?: string,
 	name: string,
 	description: string | null,
 	author: string | null,

@@ -1,12 +1,11 @@
 use crate::constants::{CACHE_DIR, KABLE_DIR_NAME, LAUNCHER_DIR, PROFILES_DIR_NAME, PROJECTS_DIR_NAME, RUNTIME_DIR_NAME};
 
-use dirs::home_dir;
 use once_cell::sync::Lazy;
 use std::{
     collections::HashMap,
     future::Future,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    path::{Component, Path, PathBuf},
+    sync::{Arc, Mutex, RwLock},
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::fs as async_fs;
@@ -17,7 +16,15 @@ type FsResult<T> = Result<T, String>;
 static FILE_LOCKS: Lazy<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 fn get_file_lock(path: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    /// Unused locks are removed once there are more than this.
+    const MAX_IDLE_LOCKS: usize = 1_000;
+
     let mut locks = FILE_LOCKS.lock().expect("filesystem lock registry poisoned");
+
+    if locks.len() > MAX_IDLE_LOCKS {
+        // Others can only get hold of a lock through this map, so one without other owners is not in use.
+        locks.retain(|_, lock| Arc::strong_count(lock) > 1);
+    }
 
     locks.entry(path.to_path_buf()).or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))).clone()
 }
@@ -25,8 +32,49 @@ fn get_file_lock(path: &Path) -> Arc<tokio::sync::Mutex<()>> {
 /// Windows: C:\Users\<User>\AppData\Roaming\.minecraft
 /// MacOS: /Users/<User>/Library/Application Support/minecraft
 /// Linux: /home/<User>/.minecraft
+///
+/// The user can choose another folder in the settings.
 pub fn mc_dir() -> FsResult<PathBuf> {
-    let home = home_dir().ok_or_else(|| "missing home dir".to_string())?;
+    match GAME_DIRECTORY.read().expect("game directory lock poisoned").clone() {
+        Some(folder) => Ok(folder),
+        None => default_mc_dir(),
+    }
+}
+
+/// The folder chosen in the settings.
+static GAME_DIRECTORY: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// Applies the folder from the settings and returns whether it changed.
+///
+/// A folder that can't be used is ignored with a warning, for example when it's on a drive that isn't connected.
+pub fn set_game_directory(folder: Option<&str>) -> bool {
+    let folder = folder.map(str::trim).filter(|folder| !folder.is_empty()).map(PathBuf::from);
+    let folder = folder.filter(|folder| {
+        let is_usable = folder.is_absolute() && folder.is_dir();
+
+        if !is_usable {
+            crate::Logger::warn(&format!("Using the default game directory, because {} is not an existing folder", folder.display()), None);
+        }
+
+        is_usable
+    });
+
+    let mut current = GAME_DIRECTORY.write().expect("game directory lock poisoned");
+    let is_changed = *current != folder;
+    *current = folder;
+
+    is_changed
+}
+
+/// Tests get an empty folder, so that they can never damage the real one.
+#[cfg(test)]
+fn default_mc_dir() -> FsResult<PathBuf> {
+    Ok(std::env::temp_dir().join(format!("kable-tests-{}", std::process::id())).join(".minecraft"))
+}
+
+#[cfg(not(test))]
+fn default_mc_dir() -> FsResult<PathBuf> {
+    let home = dirs::home_dir().ok_or_else(|| "missing home dir".to_string())?;
 
     #[cfg(target_os = "windows")]
     return Ok(home.join("AppData").join("Roaming").join(".minecraft"));
@@ -39,8 +87,10 @@ pub fn mc_dir() -> FsResult<PathBuf> {
 }
 
 /// Kable directory is a subdirectory of the .minecraft directory, used for storing Kable-specific data.
+///
+/// Always the default one: the settings with the chosen game directory are in here too.
 pub fn kable_dir() -> FsResult<PathBuf> {
-    Ok(mc_dir()?.join(KABLE_DIR_NAME))
+    Ok(default_mc_dir()?.join(KABLE_DIR_NAME))
 }
 
 /// Launcher directory is a subdirectory of the Kable directory, used for storing launcher-specific data.
@@ -60,7 +110,130 @@ pub fn projects_dir() -> FsResult<PathBuf> {
 
 /// Returns the <kable_dir>/<runtime> directory in which runtime data is stored.
 pub fn runtime_dir(profile_id: &str) -> FsResult<PathBuf> {
-    Ok(kable_dir()?.join(RUNTIME_DIR_NAME).join(profile_id))
+    Ok(kable_dir()?.join(RUNTIME_DIR_NAME).join(validate_name(profile_id)?))
+}
+
+/// Checks that a name from outside stays a single file or folder name, and returns it without surrounding spaces.
+pub fn validate_name(name: &str) -> FsResult<&str> {
+    let trimmed = name.trim();
+
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.contains(['/', '\\', ':', '\0']) {
+        return Err(format!("Invalid name: {name:?}"));
+    }
+
+    Ok(trimmed)
+}
+
+/// Validate a portable relative path from a manifest or archive.
+///
+/// Both slash styles are checked explicitly so that a path cannot become
+/// traversal when moved between Unix and Windows.
+pub fn validate_relative_path(path: &str) -> Result<PathBuf, String> {
+    if path.is_empty() {
+        return Err("Path cannot be empty".to_string());
+    }
+
+    if path.starts_with('/') || path.starts_with('\\') || path.contains('\\') || path.contains(':') || path.contains('\0') {
+        return Err(format!("Path is absolute or contains unsafe characters: {path:?}"));
+    }
+
+    let mut result = PathBuf::new();
+
+    for component in Path::new(path).components() {
+        match component {
+            Component::Normal(part) => result.push(part),
+            _ => return Err(format!("Path is not a safe relative path: {path:?}")),
+        }
+    }
+
+    if result.as_os_str().is_empty() {
+        return Err(format!("Path cannot be empty: {path:?}"));
+    }
+
+    Ok(result)
+}
+
+/// Creates missing directories one by one, without following existing symlinks.
+pub fn ensure_directory_without_symlinks(path: &Path) -> Result<(), String> {
+    let mut current = PathBuf::new();
+
+    for component in path.components() {
+        current.push(component.as_os_str());
+
+        match std::fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() {
+                    return Err(format!("Refusing to write through symbolic link: {}", current.display()));
+                }
+
+                if !metadata.is_dir() {
+                    return Err(format!("Expected a directory: {}", current.display()));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                match std::fs::create_dir(&current) {
+                    Ok(()) => {}
+                    // Created by another task in the meantime.
+                    Err(create_error) if create_error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(create_error) => return Err(format!("Failed to create directory {}: {create_error}", current.display())),
+                }
+            }
+            Err(error) => {
+                return Err(format!("Failed to inspect directory {}: {error}", current.display()));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Rejects a symlink or directory where a file will be written. Existing files may be replaced.
+pub fn ensure_target_is_not_symlink(path: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(format!("Refusing to overwrite symbolic link: {}", path.display())),
+        Ok(metadata) if metadata.is_dir() => Err(format!("File target conflicts with directory: {}", path.display())),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Failed to inspect file target {}: {error}", path.display())),
+    }
+}
+
+/// Compares paths like the file system does, without reading it.
+pub fn same_path(left: &Path, right: &Path) -> bool {
+    path_key(left) == path_key(right)
+}
+
+/// Returns a text that is equal for equal paths, which ignore case on Windows.
+pub fn path_key(path: &Path) -> String {
+    let normalized = normalize_path(path);
+    let value = normalized.to_string_lossy().to_string();
+
+    #[cfg(windows)]
+    {
+        value.to_lowercase()
+    }
+
+    #[cfg(not(windows))]
+    {
+        value
+    }
+}
+
+/// Resolves `.` and `..` without reading the file system.
+pub fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+
+    normalized
 }
 
 /// Returns the <kable_dir>/<profiles> directory in which profile-specific info is stored
@@ -208,19 +381,14 @@ pub fn write_startup_error(error: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Writes next to the target first, so that the target always has either the old or the new content.
 async fn write_atomic(path: &Path, data: &[u8]) -> FsResult<PathBuf> {
     ensure_parent(path).await?;
 
-    let mut tmp = path.to_path_buf();
-    tmp.set_file_name(format!(".{}.tmp", uuid::Uuid::new_v4()));
-
-    async_fs::write(&tmp, data).await.map_err(|e| format!("tmp write failed {}: {}", tmp.display(), e))?;
-
-    async_fs::rename(&tmp, path).await.map_err(|e| format!("rename failed {}: {}", path.display(), e))?;
-
-    Ok(path.to_path_buf())
+    replace_file(path, &path.with_file_name(format!(".{}.tmp", uuid::Uuid::new_v4())), data).await
 }
 
+/// Like [`write_atomic`], but keeps the temporary file in a separate folder, where nothing mistakes it for content.
 async fn write_staged(path: &Path, data: &[u8]) -> FsResult<PathBuf> {
     let parent = ensure_parent(path).await?;
 
@@ -228,13 +396,19 @@ async fn write_staged(path: &Path, data: &[u8]) -> FsResult<PathBuf> {
 
     async_fs::create_dir_all(&tmp_dir).await.map_err(|e| format!("tmp dir failed {}: {}", tmp_dir.display(), e))?;
 
-    let tmp = tmp_dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
+    replace_file(path, &tmp_dir.join(format!("{}.tmp", uuid::Uuid::new_v4())), data).await
+}
 
-    async_fs::write(&tmp, data).await.map_err(|e| format!("tmp write failed {}: {}", tmp.display(), e))?;
+async fn replace_file(path: &Path, tmp: &Path, data: &[u8]) -> FsResult<PathBuf> {
+    let result = match async_fs::write(tmp, data).await {
+        Ok(()) => async_fs::rename(tmp, path).await.map_err(|e| format!("rename failed {}: {}", path.display(), e)),
+        Err(e) => Err(format!("tmp write failed {}: {}", tmp.display(), e)),
+    };
 
-    async_fs::copy(&tmp, path).await.map_err(|e| format!("copy failed {}: {}", path.display(), e))?;
-
-    let _ = async_fs::remove_file(tmp).await;
+    if let Err(error) = result {
+        let _ = async_fs::remove_file(tmp).await;
+        return Err(error);
+    }
 
     Ok(path.to_path_buf())
 }
@@ -313,29 +487,14 @@ pub fn tmp_dir(instance: &str, pack: &str) -> FsResult<PathBuf> {
     Ok(kable_dir()?.join("tmp").join(instance).join(pack))
 }
 
-pub async fn open_path(path: String) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &path])
-            .spawn()
-            .map_err(|e| format!("Failed to open path on Windows: {}", e))?;
-    }
+/// Opens a file or folder with its default program.
+pub fn open_path(path: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
 
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(&path).spawn().map_err(|e| format!("Failed to open path on macOS: {}", e))?;
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open").arg(&path).spawn().map_err(|e| format!("Failed to open path on Linux: {}", e))?;
-    }
-
-    Ok(())
+    crate::app_handle()?.opener().open_path(&path, None::<&str>).map_err(|error| format!("Failed to open {path}: {error}"))
 }
 
-pub async fn open_dir(dir: PathBuf) -> Result<(), String> {
+pub fn open_dir(dir: PathBuf) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("explorer").arg(&dir).spawn().map_err(|e| format!("Failed to open directory: {}", e))?;
@@ -352,4 +511,23 @@ pub async fn open_dir(dir: PathBuf) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_paths_stay_in_their_folder() {
+        for name in ["", " ", ".", "..", "a/b", "a\\b", "C:", "nul\0"] {
+            assert!(validate_name(name).is_err(), "{name:?}");
+        }
+
+        for path in ["", "/a", "../a", "a/../../b", "a\\b", "C:/a"] {
+            assert!(validate_relative_path(path).is_err(), "{path:?}");
+        }
+
+        assert_eq!(validate_name(" My pack "), Ok("My pack"));
+        assert_eq!(validate_relative_path("music/menu.mp3"), Ok(Path::new("music").join("menu.mp3")));
+    }
 }

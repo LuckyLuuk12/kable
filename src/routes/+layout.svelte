@@ -2,6 +2,8 @@
 import { page } from "$app/state";
 import { app, debug, error, log, NavBar, TitleBar } from "#lib";
 import ModalHost from "#lib/components/ModalHost.svelte";
+import Pranks from "#lib/components/pranks/Pranks.svelte";
+import { pranks } from "#lib/events/pranks.svelte.js";
 import "#lib/styles/global.scss";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import { onMount, untrack } from "svelte";
@@ -56,5 +58,9 @@ $effect(() => {
     {@render children()}
   </NavBar>
 </TitleBar>
+
+{#if pranks.isOn}
+  <Pranks />
+{/if}
 
 <ModalHost />

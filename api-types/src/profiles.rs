@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use crate::projects::{KableProject, ProjectType};
 /// Represents a Kable Minecraft Profile, which contains more information than a standard Minecraft Profile:
@@ -207,7 +207,9 @@ pub struct KableProfileMetadata {
     pub created: String,
     pub last_used: String,
     pub favorite: bool,
-    pub total_time_played_ms: u32,
+    /// Exported to TypeScript as a plain `number`, which is exact for far longer than anyone can play
+    #[specta(type = u32)]
+    pub total_time_played_ms: u64,
     pub description: Option<String>,
     pub times_launched: u32,
 }
@@ -234,8 +236,9 @@ pub struct KableProfileSettings {
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq, specta::Type)]
 pub struct Projects {
-    pub enabled: HashSet<String>,
-    pub disabled: HashSet<String>,
+    // Sorted, so that saved profiles only change where something changed.
+    pub enabled: BTreeSet<String>,
+    pub disabled: BTreeSet<String>,
 }
 
 impl Projects {
@@ -272,30 +275,13 @@ impl Projects {
 }
 
 impl KableProfileSettings {
-    pub fn by_project_type(&self, project_type: ProjectType, enabled: bool) -> HashSet<String> {
+    /// Returns the projects of a type, which are empty for types that profiles can't have.
+    pub fn projects(&self, project_type: ProjectType) -> Projects {
         match project_type {
-            ProjectType::Mod => {
-                if enabled {
-                    self.mods.enabled.clone()
-                } else {
-                    self.mods.disabled.clone()
-                }
-            }
-            ProjectType::Resourcepack => {
-                if enabled {
-                    self.resourcepacks.enabled.clone()
-                } else {
-                    self.resourcepacks.disabled.clone()
-                }
-            }
-            ProjectType::Shader => {
-                if enabled {
-                    self.shaders.enabled.clone()
-                } else {
-                    self.shaders.disabled.clone()
-                }
-            }
-            _ => HashSet::new(),
+            ProjectType::Mod => self.mods.clone(),
+            ProjectType::Resourcepack => self.resourcepacks.clone(),
+            ProjectType::Shader => self.shaders.clone(),
+            _ => Projects::default(),
         }
     }
     /// Toggles a project between enabled and disabled, returns true if the project is now enabled, false if it is now disabled
@@ -305,14 +291,6 @@ impl KableProfileSettings {
             ProjectType::Resourcepack => self.resourcepacks.toggle(id.to_string()),
             ProjectType::Shader => self.shaders.toggle(id.to_string()),
             _ => false,
-        }
-    }
-    pub fn from(&mut self, project_type: ProjectType) -> Projects {
-        match project_type {
-            ProjectType::Mod => self.mods.clone(),
-            ProjectType::Resourcepack => self.resourcepacks.clone(),
-            ProjectType::Shader => self.shaders.clone(),
-            _ => Projects::default(),
         }
     }
     pub fn set_projects(&mut self, project_type: ProjectType, projects: Projects) {
@@ -422,7 +400,7 @@ pub struct ProfileMetadataOverrides {
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[allow(clippy::large_enum_variant)]
+#[allow(clippy::large_enum_variant, reason = "a request is created once, so its size does not matter")]
 pub enum ProfileSource {
     /// Create a new profile from a Minecraft/loader version ID.
     Version { version_id: String },

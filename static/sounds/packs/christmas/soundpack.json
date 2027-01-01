@@ -1,0 +1,17 @@
+{
+  "name": "christmas",
+  "version": "1.0.0",
+  "author": "Kable",
+  "sounds": {
+    "success": "success.mp3",
+    "notification": "notification.mp3",
+    "launch": "launch.mp3"
+  },
+  "music": {
+    "menu": [
+      "music/jingle-bells.mp3",
+      "music/merry-christmas.mp3",
+      "music/silent-night.mp3"
+    ]
+  }
+}

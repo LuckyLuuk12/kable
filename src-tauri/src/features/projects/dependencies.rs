@@ -55,9 +55,9 @@ pub async fn resolve_project_dependencies(
     let mut existing_projects: HashSet<ProjectKey> = HashSet::new();
 
     for project_type in [ProjectType::Mod, ProjectType::Resourcepack, ProjectType::Shader] {
-        let mut filenames = current_profile.settings.by_project_type(project_type, true);
+        let mut filenames = current_profile.settings.projects(project_type).enabled;
 
-        filenames.extend(current_profile.settings.by_project_type(project_type, false));
+        filenames.extend(current_profile.settings.projects(project_type).disabled);
 
         for filename in filenames {
             if let Some(installed_project) = get_installed_project(project_type, &filename).await? {

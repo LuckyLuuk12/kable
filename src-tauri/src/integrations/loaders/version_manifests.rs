@@ -11,7 +11,10 @@ use crate::constants::{
     QUILT_META_URL, VERSIONS_DIR,
 };
 use crate::integrations::loaders::neoforge_version;
-use crate::system::{fs, java};
+use crate::system::{
+    download::{self, FileDownload},
+    fs, java,
+};
 
 /// Ensures the selected version manifest and all inherited manifests exist locally
 /// under `.minecraft/versions/`.
@@ -61,7 +64,9 @@ async fn ensure_vanilla_manifest(version_id: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    let response = reqwest::get(MINECRAFT_VERSION_MANIFEST_URL)
+    let response = crate::system::net::http()
+        .get(MINECRAFT_VERSION_MANIFEST_URL)
+        .send()
         .await
         .map_err(|e| format!("Failed to fetch Minecraft version catalog: {e}"))?
         .error_for_status()
@@ -89,7 +94,9 @@ async fn ensure_vanilla_manifest(version_id: &str) -> Result<(), String> {
 
 /// Downloads, validates, and atomically writes a version manifest.
 async fn download_manifest(url: &str, path: &Path, expected_id: &str) -> Result<(), String> {
-    let response = reqwest::get(url)
+    let response = crate::system::net::http()
+        .get(url)
+        .send()
         .await
         .map_err(|e| format!("Failed to download version manifest from {url}: {e}"))?
         .error_for_status()
@@ -98,7 +105,6 @@ async fn download_manifest(url: &str, path: &Path, expected_id: &str) -> Result<
     let raw = response.text().await.map_err(|e| format!("Failed to read version manifest from {url}: {e}"))?;
 
     let manifest = crate::integrations::minecraft::versions::load_version_manifest(raw.clone())
-        .await
         .map_err(|e| format!("Downloaded invalid version manifest from {url}: {e}"))?;
 
     if manifest.id != expected_id {
@@ -116,7 +122,6 @@ async fn validate_local_manifest(path: &Path, expected_id: &str) -> Result<(), S
     let raw = fs::read_str(path).await.map_err(|e| format!("Failed to read version manifest for {expected_id}: {e}"))?;
 
     let manifest = crate::integrations::minecraft::versions::load_version_manifest(raw)
-        .await
         .map_err(|e| format!("Failed to parse local version manifest for {expected_id}: {e}"))?;
 
     if manifest.id != expected_id {
@@ -147,7 +152,6 @@ async fn ensure_manifest_parents(version_id: &str) -> Result<(), String> {
         let raw = fs::read_str(&path).await.map_err(|e| format!("Failed to read version manifest for {current_id}: {e}"))?;
 
         let manifest = crate::integrations::minecraft::versions::load_version_manifest(raw)
-            .await
             .map_err(|e| format!("Failed to parse version manifest for {current_id}: {e}"))?;
 
         if manifest.id != current_id {
@@ -252,7 +256,9 @@ async fn ensure_iris_fabric_installed(version: &ProfileVersion) -> Result<(), St
     let url = fabric_profile_url(version)?;
     let path = version_manifest_path(&version.id)?;
 
-    let response = reqwest::get(&url)
+    let response = crate::system::net::http()
+        .get(&url)
+        .send()
         .await
         .map_err(|e| format!("Failed to fetch Fabric profile JSON: {e}"))?
         .error_for_status()
@@ -265,7 +271,6 @@ async fn ensure_iris_fabric_installed(version: &ProfileVersion) -> Result<(), St
     let raw = serde_json::to_string_pretty(&manifest).map_err(|e| format!("Failed to serialize Fabric profile JSON: {e}"))?;
 
     let parsed = crate::integrations::minecraft::versions::load_version_manifest(raw.clone())
-        .await
         .map_err(|e| format!("Generated invalid Iris/Fabric manifest: {e}"))?;
 
     if parsed.id != version.id {
@@ -281,6 +286,21 @@ async fn ensure_iris_fabric_installed(version: &ProfileVersion) -> Result<(), St
     ensure_manifest_parents(&version.id).await
 }
 
+/// The SHA-1 that Maven repositories publish next to each file.
+async fn published_sha1(url: &str) -> Result<String, String> {
+    let url = format!("{url}.sha1");
+    let text = download::get(&url).await?.text().await.map_err(|e| format!("Failed to read {url}: {e}"))?;
+
+    // Some repositories append the file name.
+    let sha1 = text.split_whitespace().next().unwrap_or_default();
+
+    if sha1.len() != 40 || !sha1.chars().all(|character| character.is_ascii_hexdigit()) {
+        return Err(format!("{url} does not contain a SHA-1"));
+    }
+
+    Ok(sha1.to_string())
+}
+
 /// Downloads and runs a loader installer JAR, then verifies that the expected
 /// manifest was created.
 async fn install_loader_from_jar(installer_url: &str, expected_version_id: &str, install_flag: &str) -> Result<(), String> {
@@ -293,14 +313,6 @@ async fn install_loader_from_jar(installer_url: &str, expected_version_id: &str,
         return ensure_manifest_parents(expected_version_id).await;
     }
 
-    let response = reqwest::get(installer_url)
-        .await
-        .map_err(|e| format!("Failed to download loader installer: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("Loader installer download failed for {installer_url}: {e}"))?;
-
-    let installer_bytes = response.bytes().await.map_err(|e| format!("Failed to read loader installer download: {e}"))?;
-
     let minecraft_dir = fs::mc_dir()?;
     let installer_dir = fs::kable_dir()?.join(LOADER_INSTALLERS_DIR);
     fs::create_dir(&installer_dir).await?;
@@ -309,14 +321,24 @@ async fn install_loader_from_jar(installer_url: &str, expected_version_id: &str,
 
     let installer_path = installer_dir.join(file_name);
 
-    fs::write(&installer_path, &installer_bytes, false).await.map_err(|e| format!("Failed to save loader installer: {e}"))?;
+    // The installer is executed, so it must be exactly the file the loader's Maven repository describes.
+    let installer = FileDownload {
+        url: installer_url.to_string(),
+        path: installer_path.clone(),
+        sha1: Some(published_sha1(installer_url).await?),
+        ..Default::default()
+    };
 
-    let java_executable = java::auto_detect_java().map_err(|e| format!("Could not locate Java to run loader installer: {e}"))?;
+    download::ensure_files(vec![installer]).await.map_err(|e| format!("Failed to download the loader installer: {e}"))?;
 
-    let java_executable = resolve_java_command(&java_executable);
+    crate::system::activity::phase("Running the mod loader installer");
+
     let install_flag = install_flag.to_string();
 
     let output = tokio::task::spawn_blocking(move || {
+        let java_executable = java::auto_detect_java().map_err(|e| format!("Could not locate Java to run loader installer: {e}"))?;
+        let java_executable = resolve_java_command(&java_executable);
+
         Command::new(&java_executable)
             .arg(JAVA_JAR_FLAG)
             .arg(&installer_path)

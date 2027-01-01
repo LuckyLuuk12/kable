@@ -11,6 +11,7 @@ create shortcuts, and favorite. Clicking a card opens its edit modal.
 -->
 <script lang="ts">
 import { app, clickSound, error, errorSound, Icon, Image, launchSound, log, type KableProfile } from "#lib";
+import { pranks } from "#lib/events/pranks.svelte.js";
 import { save } from "@tauri-apps/plugin-dialog";
 import EditProfileModal from "./EditProfileModal.svelte";
 
@@ -44,6 +45,10 @@ let profiles = $derived.by(() => {
   });
 
   return limit == null ? availableProfiles : availableProfiles.slice(0, limit);
+});
+
+$effect(() => {
+  if (pranks.isOn) pranks.flipOne(profiles.map((profile) => profile.id));
 });
 
 function editProfile(profile: KableProfile) {
@@ -198,6 +203,10 @@ function formatLastUsed(date: string | null | undefined) {
           <div
             class="profile-card"
             class:small={isSmall}
+            class:flips={pranks.isOn && app.customizationService.animateEvents}
+            class:upside-down={pranks.isOn && pranks.flippedProfile === profile.id}
+            onpointerenter={() => pranks.turnUpright(profile.id)}
+            onfocusin={() => pranks.turnUpright(profile.id)}
             role="button"
             tabindex="0"
             aria-label={`Edit profile ${profile.metadata.name || profile.version.id}`}
@@ -348,6 +357,10 @@ function formatLastUsed(date: string | null | undefined) {
           <div
             class="profile-list-item"
             class:compact={isSmall}
+            class:flips={pranks.isOn && app.customizationService.animateEvents}
+            class:upside-down={pranks.isOn && pranks.flippedProfile === profile.id}
+            onpointerenter={() => pranks.turnUpright(profile.id)}
+            onfocusin={() => pranks.turnUpright(profile.id)}
             role="button"
             tabindex="0"
             aria-label={`Edit profile ${profile.metadata.name || profile.version.id}`}
@@ -1443,6 +1456,18 @@ function formatLastUsed(date: string | null | undefined) {
 
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* April Fools: one card hangs upside down until the pointer touches it. */
+.profile-card,
+.profile-list-item {
+  &.flips {
+    transition: rotate 0.4s ease;
+  }
+
+  &.upside-down {
+    rotate: 180deg;
   }
 }
 </style>

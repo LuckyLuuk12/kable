@@ -1,0 +1,105 @@
+:root {
+  --color-background: #160f2c;
+  --color-surface-0: #160f2c;
+  --color-surface-1: #21173f;
+  --color-surface-2: #302255;
+  --color-surface-3: #42306f;
+
+  --color-text: #fcf7ff;
+  --color-text-muted: #cdbfe6;
+  --color-placeholder: #9183b3;
+
+  --color-border: #7a61ad;
+  --color-border-muted: #3b2b63;
+
+  --color-accent: #ff7fb0;
+  --color-accent-hover: #ff9fc5;
+  --color-accent-active: #e05f92;
+  --color-accent-muted: #ffc2da;
+
+  --color-accent-secondary: #5fe0a8;
+  --color-accent-tertiary: #6fb8ff;
+  --color-accent-quaternary: #ffd166;
+
+  --color-success: #5fe0a8;
+  --color-success-muted: #225c48;
+
+  --color-warning: #ffd166;
+  --color-warning-muted: #70562a;
+
+  --color-error: #ff6b81;
+  --color-error-muted: #752d45;
+
+  --color-info: #6fb8ff;
+  --color-info-muted: #274f80;
+
+  --color-hover: rgba(240, 225, 255, 0.08);
+  --color-active: rgba(240, 225, 255, 0.15);
+  --color-selected: rgba(95, 224, 168, 0.18);
+  --color-disabled: rgba(240, 225, 255, 0.25);
+
+  --color-overlay: rgba(9, 5, 22, 0.65);
+  --color-backdrop: rgba(9, 5, 22, 0.85);
+
+  --color-highlight: rgba(255, 127, 176, 0.24);
+  --color-focus: #ff7fb0;
+
+  --font-sans: 'Minecraft', 'Courier New', 'Monaco', 'Menlo',
+    'Consolas', monospace;
+
+  --font-mono: 'Minecraft', 'Courier New', 'Monaco', 'Menlo',
+    'Consolas', monospace;
+
+  --font-display: 'Minecraft', 'Impact', 'Arial Black', sans-serif;
+
+  --font-1: 12px;
+  --font-2: 14px;
+  --font-3: 16px;
+  --font-4: 18px;
+  --font-5: 20px;
+  --font-6: 24px;
+  --font-7: 32px;
+
+  --font-scale: 1;
+
+  --font-xs: calc(var(--font-1) * var(--font-scale));
+  --font-sm: calc(var(--font-2) * var(--font-scale));
+  --font-md: calc(var(--font-3) * var(--font-scale));
+  --font-lg: calc(var(--font-4) * var(--font-scale));
+  --font-xl: calc(var(--font-5) * var(--font-scale));
+  --font-2xl: calc(var(--font-6) * var(--font-scale));
+  --font-3xl: calc(var(--font-7) * var(--font-scale));
+
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --font-line-tight: 1.2;
+  --font-line-normal: 1.5;
+  --font-line-relaxed: 1.75;
+
+  --font-tracking-tight: -0.02em;
+  --font-tracking-normal: 0em;
+  --font-tracking-wide: 0.02em;
+}
+
+/* Kable's birthday. The moving background is drawn by EventBackground.svelte, this color only shows before that. */
+.content {
+  background-color: var(--color-background);
+}
+
+.window .titlebar {
+  border-bottom: 2px solid;
+  border-image: repeating-linear-gradient(115deg, #ff6b81 0 14px, #ffd166 14px 28px, #5fe0a8 28px 42px, #6fb8ff 42px 56px, #c38bff 56px 70px) 1;
+}
+
+.app-layout .sidebar {
+  background: linear-gradient(180deg, var(--color-surface-1), var(--color-background));
+}
+
+.app-layout .nav-item.active,
+.app-layout .nav-item:hover {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}

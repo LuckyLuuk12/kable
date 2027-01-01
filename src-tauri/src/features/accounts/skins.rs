@@ -9,9 +9,16 @@ async fn require_active_account() -> Result<KableAccount, String> {
     get_active_account_for_launch(None).await?.ok_or_else(|| "No active Minecraft account is configured".to_string())
 }
 
+/// Returns a valid access token for an account from the frontend, which never holds tokens itself.
+async fn access_token(account: &KableAccount) -> Result<String, String> {
+    let stored = get_active_account_for_launch(Some(account.local_id.clone())).await?;
+
+    stored.map(|account| account.access_token).ok_or_else(|| "No Minecraft account is selected".to_string())
+}
+
 /// Retrieves the authenticated player's Minecraft profile, online skins and capes.
 pub async fn get_player_profile(account: KableAccount) -> Result<PlayerProfile, String> {
-    mojang_api::skins::get_player_profile(&account.access_token).await
+    mojang_api::skins::get_player_profile(&access_token(&account).await?).await
 }
 
 /// Retrieves the current skin from the Minecraft session server.
@@ -21,7 +28,7 @@ pub async fn get_current_skin_info(account: KableAccount) -> Result<CurrentSkin,
 
 /// Returns online skins and locally saved skins together.
 pub async fn get_all_account_skins(account: KableAccount) -> Result<Vec<AccountSkin>, String> {
-    let profile = mojang_api::skins::get_player_profile(&account.access_token).await?;
+    let profile = mojang_api::skins::get_player_profile(&access_token(&account).await?).await?;
     let mut skins = profile.skins;
     let local_skins = minecraft::skins::get_local_skins().await?;
 

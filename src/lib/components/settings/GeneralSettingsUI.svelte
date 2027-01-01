@@ -129,7 +129,7 @@ onMount(() => {
     <div class="setting-item">
       <div class="setting-info">
         <label for="game-directory">Game Directory</label>
-        <p class="setting-description">Path to your .minecraft folder</p>
+        <p class="setting-description">Path to your .minecraft folder. Kable's own data stays in the default one.</p>
       </div>
       <div class="setting-control">
         <input

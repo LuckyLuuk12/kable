@@ -87,6 +87,8 @@ pub async fn load_world(path: impl AsRef<Path>) -> Result<World, String> {
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map(|duration| duration.as_millis().to_string());
 
+    let dimensions = dimension::load_all(path).await?;
+
     Ok(World {
         id: world_id(path),
         name,
@@ -95,9 +97,9 @@ pub async fn load_world(path: impl AsRef<Path>) -> Result<World, String> {
         last_modified,
         level: Some(level),
         players: player::load_all(path).await?,
-        dimensions: dimension::load_all(path).await?,
         datapacks: datapack::load_all(path).await?,
-        region_storage: dimension::load_region_storage(path).await?,
+        region_storage: dimensions.iter().filter_map(|dimension| dimension.region_storage.clone()).collect(),
+        dimensions,
         advancements: advancements::load_all(path).await?,
         statistics: statistics::load_all(path).await?,
     })

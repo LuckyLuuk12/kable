@@ -1,10 +1,8 @@
 use api_types::mrpack::{EnvironmentSupport, ModpackManifest};
-use std::{
-    fs::{self, File},
-    io,
-    path::{Component, Path, PathBuf},
-};
+use std::{fs::File, io, path::Path};
 use zip::ZipArchive;
+
+use crate::system::fs::{ensure_directory_without_symlinks, ensure_target_is_not_symlink, validate_relative_path};
 
 const MANIFEST_FILE: &str = "modrinth.index.json";
 const SHARED_OVERRIDES: &str = "overrides/";
@@ -134,35 +132,6 @@ fn validate_download_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Validate a portable relative path from a manifest or archive.
-///
-/// Both slash styles are checked explicitly so that a path cannot become
-/// traversal when moved between Unix and Windows.
-fn validate_relative_path(path: &str) -> Result<PathBuf, String> {
-    if path.is_empty() {
-        return Err("Path cannot be empty".to_string());
-    }
-
-    if path.starts_with('/') || path.starts_with('\\') || path.contains('\\') || path.contains(':') || path.contains('\0') {
-        return Err(format!("Path is absolute or contains unsafe characters: {path:?}"));
-    }
-
-    let mut result = PathBuf::new();
-
-    for component in Path::new(path).components() {
-        match component {
-            Component::Normal(part) => result.push(part),
-            _ => return Err(format!("Path is not a safe relative path: {path:?}")),
-        }
-    }
-
-    if result.as_os_str().is_empty() {
-        return Err(format!("Path cannot be empty: {path:?}"));
-    }
-
-    Ok(result)
-}
-
 /// Extract shared and client-specific overrides into a destination directory.
 ///
 /// Extraction order is deterministic:
@@ -253,51 +222,6 @@ fn extract_override_layer<R: io::Read + io::Seek>(archive: &mut ZipArchive<R>, p
     }
 
     Ok(())
-}
-
-/// Create each directory component individually, rejecting existing symlinks
-/// and non-directory components.
-fn ensure_directory_without_symlinks(path: &Path) -> Result<(), String> {
-    let mut current = PathBuf::new();
-
-    for component in path.components() {
-        current.push(component.as_os_str());
-
-        match fs::symlink_metadata(&current) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() {
-                    return Err(format!("Refusing to extract through symbolic link: {}", current.display()));
-                }
-
-                if !metadata.is_dir() {
-                    return Err(format!("Expected a directory during override extraction: {}", current.display()));
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                fs::create_dir(&current)
-                    .map_err(|create_error| format!("Failed to create override directory {}: {create_error}", current.display()))?;
-            }
-            Err(error) => {
-                return Err(format!("Failed to inspect override directory {}: {error}", current.display()));
-            }
-        }
-    }
-
-    Ok(())
-}
-
-/// Reject an existing symbolic link or directory at a file destination.
-/// Existing regular files may be overwritten by a later override layer.
-fn ensure_target_is_not_symlink(path: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            Err(format!("Refusing to overwrite symbolic link during override extraction: {}", path.display()))
-        }
-        Ok(metadata) if metadata.is_dir() => Err(format!("Override file conflicts with an existing directory: {}", path.display())),
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("Failed to inspect override destination {}: {error}", path.display())),
-    }
 }
 
 /// Return whether a manifest file should be installed on the client.

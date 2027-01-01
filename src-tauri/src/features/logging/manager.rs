@@ -1,8 +1,9 @@
-use crate::features::logging::file::LogFileWriter;
+use crate::features::logging::file::{export, LogFileWriter};
 use crate::features::logging::process::{LogEvent, LogLevel};
 use crate::features::logging::store;
 use api_types::settings::CategorizedLauncherSettings;
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// Central orchestration layer
 /// Owns the file pipeline and routes events to it and the in-memory store
@@ -16,21 +17,27 @@ struct Inner {
 
 impl LogManager {
     pub fn init() {
-        let manager = Self::global();
-        let mut inner = manager.inner.lock().unwrap();
+        let file = match crate::system::fs::kable_dir() {
+            Ok(folder) => Some(LogFileWriter::new(folder.join(crate::constants::LOGS_DIR))),
+            Err(error) => {
+                Self::console_emit(LogLevel::Error, &format!("Logs are not saved: {error}"), None);
+                None
+            }
+        };
 
-        inner.file = Some(LogFileWriter::new());
+        Self::inner().file = file;
     }
 
     /// Core routing entrypoint
     pub fn emit(event: LogEvent) {
         store::push(&event);
+        Self::write_file(&event);
+    }
 
-        let manager = Self::global();
-        let inner = manager.inner.lock().unwrap();
-
-        if let Some(file) = &inner.file {
-            file.write(&event);
+    /// Saves an event without showing it as a launcher log.
+    pub fn write_file(event: &LogEvent) {
+        if let Some(file) = &Self::inner().file {
+            file.write(event);
         }
     }
 
@@ -49,10 +56,7 @@ impl LogManager {
     }
 
     pub fn update_settings(settings: &CategorizedLauncherSettings) {
-        let manager = Self::global();
-        let inner = manager.inner.lock().unwrap();
-
-        if let Some(file) = &inner.file {
+        if let Some(file) = &Self::inner().file {
             file.update_settings(settings);
         }
 
@@ -60,25 +64,21 @@ impl LogManager {
     }
 
     pub fn cleanup() -> Result<(), String> {
-        let manager = Self::global();
-        let inner = manager.inner.lock().unwrap();
+        // Not under the lock, because this can take a while.
+        let cleanup = Self::inner().file.as_ref().map(LogFileWriter::cleanup_task);
 
-        if let Some(file) = &inner.file {
-            file.cleanup().map_err(|e| e.to_string())?;
-        }
-
-        Ok(())
+        cleanup.map_or(Ok(()), |cleanup| cleanup())
     }
 
-    pub fn export(instance_id: Option<String>) -> Result<(), String> {
-        let manager = Self::global();
-        let inner = manager.inner.lock().unwrap();
+    pub fn export(instance_id: Option<String>) -> Result<PathBuf, String> {
+        let file = Self::inner().file.as_ref().map(LogFileWriter::logs_dir);
+        let logs_dir = file.ok_or_else(|| "Logs are not being saved".to_string())?;
 
-        if let Some(file) = &inner.file {
-            file.export(instance_id).map_err(|e| e.to_string())?;
-        }
+        export(&logs_dir, instance_id.as_deref())
+    }
 
-        Ok(())
+    fn inner() -> MutexGuard<'static, Inner> {
+        Self::global().inner.lock().expect("log manager lock poisoned")
     }
 
     fn global() -> &'static Self {

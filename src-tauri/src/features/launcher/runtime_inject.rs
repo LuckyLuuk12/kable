@@ -1,4 +1,5 @@
-use crate::features::logging::process::{LogEvent, ProcessLogParser};
+use crate::features::logging::manager::LogManager;
+use crate::features::logging::process::{LogEvent, LogLevel, ProcessLogParser};
 use crate::features::logging::store;
 use crate::Logger;
 use api_types::profiles::KableProfile;
@@ -7,13 +8,16 @@ use std::sync::Arc;
 use tauri::Emitter;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Child;
+use tokio::task::JoinHandle;
 
 pub type RuntimeId = uuid::Uuid;
 
+/// How long to wait for remaining output after the game exited.
+const OUTPUT_GRACE_PERIOD: std::time::Duration = std::time::Duration::from_secs(2);
+
 #[derive(Clone, Debug)]
-#[allow(clippy::large_enum_variant)]
 pub enum ProcessEvent {
-    GameLaunched(KableProfile),
+    GameLaunched(Box<KableProfile>),
     Log(LogEvent),
     Exit(i32),
 
@@ -65,11 +69,14 @@ pub struct ProcessRuntime {
 }
 
 impl ProcessRuntime {
-    pub async fn run(self, pipeline: ProcessPipeline) -> Result<(), String> {
+    /// Starts forwarding the game's output and exit to the pipeline.
+    ///
+    /// The returned task ends once the game has exited and everything about it is recorded.
+    pub fn run(self, pipeline: ProcessPipeline) -> Result<JoinHandle<()>, String> {
         let mut child = self.child;
         let id = self.id;
 
-        pipeline.emit(id, ProcessEvent::GameLaunched(self.profile.clone()));
+        pipeline.emit(id, ProcessEvent::GameLaunched(Box::new(self.profile.clone())));
 
         Logger::debug(
             format!("ProcessRuntime started for profile: {}, PID: {}", self.profile.id, child.id().unwrap_or(0)).as_str(),
@@ -79,48 +86,69 @@ impl ProcessRuntime {
         let stdout = child.stdout.take().ok_or("missing stdout")?;
         let stderr = child.stderr.take().ok_or("missing stderr")?;
 
-        tokio::spawn(Self::pipe_stdout(stdout, id, pipeline.clone()));
-        tokio::spawn(Self::pipe_stderr(stderr, id, pipeline.clone()));
+        let output = [
+            tokio::spawn(Self::pipe_output(stdout, id, pipeline.clone())),
+            tokio::spawn(Self::pipe_output(stderr, id, pipeline.clone())),
+        ];
 
-        tokio::spawn(Self::wait_exit(child, id, pipeline, self.profile, self.started_at));
-
-        Ok(())
+        Ok(tokio::spawn(Self::wait_exit(child, id, pipeline, self.profile, self.started_at, output)))
     }
 
-    async fn pipe_stdout(stdout: impl tokio::io::AsyncRead + Unpin, id: RuntimeId, pipeline: ProcessPipeline) {
-        let mut lines = BufReader::new(stdout).lines();
+    /// Forwards every line of a game output stream to the log pipeline.
+    ///
+    /// Java may print in the system's native code page, so invalid UTF-8 is
+    /// replaced instead of ending the capture.
+    async fn pipe_output(output: impl tokio::io::AsyncRead + Unpin, id: RuntimeId, pipeline: ProcessPipeline) {
+        let mut reader = BufReader::new(output);
+        let mut buffer = Vec::new();
         let mut parser = ProcessLogParser::new();
 
-        while let Ok(Some(line)) = lines.next_line().await {
-            let mut log = parser.parse_line(&line);
+        loop {
+            buffer.clear();
+
+            match reader.read_until(b'\n', &mut buffer).await {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(error) => {
+                    Logger::warn_global(&format!("Stopped reading game output: {error}"), None);
+                    break;
+                }
+            }
+
+            let line = String::from_utf8_lossy(&buffer);
+            let mut log = parser.parse_line(line.trim_end_matches(['\r', '\n']));
             log.instance_id = Some(id.to_string());
 
             pipeline.emit(id, ProcessEvent::Log(log));
         }
     }
 
-    async fn pipe_stderr(stderr: impl tokio::io::AsyncRead + Unpin, id: RuntimeId, pipeline: ProcessPipeline) {
-        let mut lines = BufReader::new(stderr).lines();
-        let mut parser = ProcessLogParser::new();
-
-        while let Ok(Some(line)) = lines.next_line().await {
-            let mut log = parser.parse_line(&line);
-            log.instance_id = Some(id.to_string());
-
-            pipeline.emit(id, ProcessEvent::Log(log));
-        }
-    }
-
-    async fn wait_exit(mut child: Child, id: RuntimeId, pipeline: ProcessPipeline, profile: KableProfile, started_at: std::time::Instant) {
+    async fn wait_exit(
+        mut child: Child,
+        id: RuntimeId,
+        pipeline: ProcessPipeline,
+        profile: KableProfile,
+        started_at: std::time::Instant,
+        output: [JoinHandle<()>; 2],
+    ) {
+        let pid = child.id();
         let status = child.wait().await;
+
+        if let Some(pid) = pid {
+            crate::system::processes::untrack_process(pid);
+        }
 
         let code = status.map(|status| status.code().unwrap_or(-1)).unwrap_or(-1);
 
-        let duration_ms = started_at.elapsed().as_millis().min(u32::MAX as u128) as u32;
+        let duration_ms = u64::try_from(started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
 
         if let Err(error) = crate::features::profiles::management::add_play_time(profile.clone(), duration_ms).await {
             Logger::error_global(format!("Failed to update total play time: {error}").as_str(), Some(profile.id.as_str()));
         }
+
+        // The last lines often explain a crash, so wait for them. Programs started by the
+        // game can keep its output open, hence the limit.
+        let _ = tokio::time::timeout(OUTPUT_GRACE_PERIOD, futures::future::join_all(output)).await;
 
         pipeline.emit(id, ProcessEvent::Exit(code));
     }
@@ -181,10 +209,28 @@ impl ProcessSink for TauriSink {
     }
 }
 
+/// Writes the game's output to the log files of its profile.
+struct FileSink {
+    profile_id: String,
+}
+
+impl ProcessSink for FileSink {
+    fn handle(&self, _runtime_id: RuntimeId, event: ProcessEvent) {
+        let event = match event {
+            ProcessEvent::Log(event) => event,
+            ProcessEvent::Exit(code) => LogEvent::message(LogLevel::Info, format!("Game exited with code {code}")),
+            ProcessEvent::GameLaunched(profile) => LogEvent::message(LogLevel::Info, format!("Launched {}", profile.metadata.name)),
+            ProcessEvent::Custom { .. } => return,
+        };
+
+        LogManager::write_file(&LogEvent { instance_id: Some(self.profile_id.clone()), ..event });
+    }
+}
+
 pub fn handle_injections(profile: KableProfile, child: Child) -> (RuntimeId, ProcessRuntime, ProcessPipeline) {
     let runtime_id = uuid::Uuid::new_v4();
 
-    let pipeline = ProcessPipeline::new().with_sink(Arc::new(TauriSink));
+    let pipeline = ProcessPipeline::new().with_sink(Arc::new(TauriSink)).with_sink(Arc::new(FileSink { profile_id: profile.id.clone() }));
 
     let runtime = ProcessRuntime { id: runtime_id, child, profile, started_at: std::time::Instant::now() };
 

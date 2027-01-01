@@ -10,7 +10,8 @@ Displays a DEV badge when running a development build.
 ```
 -->
 <script lang="ts">
-import { NotificationContainer, NotificationTray, app, clickSound } from "#lib";
+import { ActivityTray, NotificationContainer, NotificationTray, app, clickSound } from "#lib";
+import AppTitle from "./AppTitle.svelte";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onMount, type Snippet } from "svelte";
 
@@ -18,7 +19,6 @@ let { children }: { children?: Snippet } = $props();
 
 let isMaximized = $state(false);
 let isDev = $state(false);
-let title = $derived(!app.customizationService.isAPFL() ? "Kable Launcher" : Math.random() <= 0.5 ? "Cursle Launcher" : "Bugle Launcher");
 
 const appWindow = getCurrentWindow();
 
@@ -63,7 +63,7 @@ onMount(() => {
     <div class="titlebar-left">
       <img src="/favicon.png" alt="Kable Launcher" class="app-icon" width="24" height="24" />
 
-      <span class="app-title">{title}</span>
+      <AppTitle />
 
       {#if isDev}
         <button onclick={app.restartAll} class="dev-badge" title="Development build">DEV</button>
@@ -71,6 +71,8 @@ onMount(() => {
     </div>
 
     <div class="titlebar-right">
+      <ActivityTray />
+
       <NotificationTray />
 
       <button use:clickSound class="titlebar-btn minimize" title="Minimize" aria-label="Minimize" onclick={minimize}>
@@ -160,15 +162,6 @@ onMount(() => {
     height: 24px;
     flex-shrink: 0;
     border-radius: 6px;
-  }
-
-  .app-title {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: $color-text;
-    letter-spacing: 0.02em;
-    margin-left: 0.25rem;
-    white-space: nowrap;
   }
 }
 

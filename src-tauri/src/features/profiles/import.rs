@@ -6,8 +6,8 @@ use std::{
 };
 
 use api_types::{
-    profiles::KableProfile,
-    projects::{KableProject, ProjectType},
+    profiles::{KableProfile, ProfileVersion},
+    projects::ProjectType,
 };
 use serde::{Deserialize, Serialize};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
@@ -16,10 +16,12 @@ use crate::{
     constants::{EXPORT_FILENAME, EXPORT_FORMAT_VERSION, RUNTIME_PREFIX},
     features::{
         launcher::runtime::ensure_runtime_dir,
-        projects::management::{get_installed_project, list_profile_projects},
+        projects::management::{
+            list_profile_project_files, parse_installed_project_metadata, read_installed_project_metadata, InstalledProjectMetadata,
+        },
     },
     integrations::loaders::get_versions,
-    system::fs as kable_fs,
+    system::fs::{self as kable_fs, ensure_directory_without_symlinks},
     Logger,
 };
 
@@ -82,14 +84,6 @@ pub async fn export_profile(profile: &KableProfile, destination: impl AsRef<Path
 
                 return Err(format!("Export destination is not a regular file: {}", destination.display()));
             }
-
-            // The filesystem abstraction's rename operation does not
-            // guarantee replacement of an existing file on Windows.
-            if let Err(error) = kable_fs::remove_file(&destination).await {
-                let _ = kable_fs::remove_file(&temporary_destination).await;
-
-                return Err(format!("Failed to replace existing export {}: {error}", destination.display()));
-            }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => {
@@ -136,8 +130,8 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
     archive.write_all(&manifest_json).map_err(|e| format!("Failed to write export manifest: {e}"))?;
 
     // These lists are independent of the project type, so fetch each only once.
-    let enabled_projects = list_profile_projects(profile.clone(), true, false).await?;
-    let disabled_projects = list_profile_projects(profile.clone(), false, false).await?;
+    let enabled_projects = list_profile_project_files(profile, true).await?;
+    let disabled_projects = list_profile_project_files(profile, false).await?;
 
     for project_type in PROJECT_TYPES {
         let projects_dir = project_root.join(project_type_folder(project_type));
@@ -175,15 +169,14 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
 
                 let archive_folder = project_type_folder(project_type);
 
-                add_file_to_archive(&mut archive, &source_file, &format!("{archive_folder}/{}", project.filename), options).await?;
+                add_file_to_archive(&mut archive, &source_file, &format!("{archive_folder}/{}", project.filename), options)?;
 
                 add_file_to_archive(
                     &mut archive,
                     &source_metadata,
-                    &format!("{archive_folder}/{}", project.filename_with_json_extension()),
+                    &format!("{archive_folder}/{}", Path::new(&project.filename).with_extension("json").display()),
                     options,
-                )
-                .await?;
+                )?;
             }
         }
     }
@@ -215,8 +208,16 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
 /// against the target profile's currently persisted settings, which may still
 /// represent the base profile rather than the imported profile.
 pub async fn import_profile(source: impl AsRef<Path>, target_profile_id: &str) -> Result<KableProfile, String> {
-    let source = source.as_ref();
+    let versions = get_versions().await?.0;
 
+    import_profile_for_versions(source.as_ref(), target_profile_id, &versions).await
+}
+
+async fn import_profile_for_versions(
+    source: &Path,
+    target_profile_id: &str,
+    all_versions: &[ProfileVersion],
+) -> Result<KableProfile, String> {
     if target_profile_id.trim().is_empty() {
         return Err("Target profile ID cannot be empty".to_string());
     }
@@ -298,8 +299,6 @@ pub async fn import_profile(source: impl AsRef<Path>, target_profile_id: &str) -
     imported_profile.id = target_profile_id.to_string();
 
     // Reject unsupported versions before writing runtime or project files.
-    let all_versions = get_versions().await?.0;
-
     if !all_versions.iter().any(|version| version.id == imported_profile.version.id) {
         return Err(format!("Imported profile version {} is not compatible with the current Kable version", imported_profile.version.id));
     }
@@ -454,16 +453,16 @@ fn parse_project_archive_path(path: &Path) -> Result<Option<(ProjectType, String
 async fn restore_archived_projects(archived_projects: &[ArchivedProject]) -> Result<(), String> {
     let project_root = kable_fs::projects_dir()?;
 
-    let mut metadata = Vec::<(ProjectType, String, KableProject)>::new();
+    let mut metadata = Vec::<(ProjectType, String, InstalledProjectMetadata)>::new();
     let mut files = Vec::<(ProjectType, String, Vec<u8>)>::new();
 
     // Validate all metadata before making any changes.
     for project in archived_projects {
         if project.is_metadata {
-            let parsed: KableProject = serde_json::from_slice(&project.contents)
+            let (parsed, _) = parse_installed_project_metadata(&project.contents)
                 .map_err(|e| format!("Invalid Kable project metadata for {}: {e}", project.filename))?;
 
-            if parsed.project.project_type != project.project_type {
+            if parsed.project_type != project.project_type {
                 return Err(format!("Project type mismatch in metadata for {}", project.filename));
             }
 
@@ -544,8 +543,8 @@ async fn restore_archived_projects(archived_projects: &[ArchivedProject]) -> Res
             return Err(format!("Project file {} already exists, but the archive has no matching metadata", target.display()));
         };
 
-        if let Some(existing) = get_installed_project(*project_type, filename).await? {
-            if existing.project.project_id != archived_metadata.project.project_id
+        if let Some(existing) = read_installed_project_metadata(&target_metadata).await? {
+            if existing.project_id != archived_metadata.project_id
                 || existing.version_id != archived_metadata.version_id
                 || existing.filename != archived_metadata.filename
             {
@@ -564,15 +563,14 @@ async fn restore_archived_projects(archived_projects: &[ArchivedProject]) -> Res
             continue;
         }
 
-        let existing_bytes = kable_fs::read(&metadata_path).await?;
+        let Some(existing) = read_installed_project_metadata(&metadata_path).await? else {
+            continue;
+        };
 
-        let existing: KableProject =
-            serde_json::from_slice(&existing_bytes).map_err(|e| format!("Existing project metadata is invalid: {e}"))?;
-
-        if existing.project.project_id != archived_metadata.project.project_id
+        if existing.project_id != archived_metadata.project_id
             || existing.version_id != archived_metadata.version_id
             || existing.filename != archived_metadata.filename
-            || existing.project.project_type != archived_metadata.project.project_type
+            || existing.project_type != archived_metadata.project_type
         {
             return Err(format!("Project metadata conflict for {}", metadata_filename));
         }
@@ -648,7 +646,7 @@ async fn validate_profile_projects(profile: &mut KableProfile) -> Result<(), Str
     let project_root = kable_fs::projects_dir()?;
 
     for project_type in PROJECT_TYPES {
-        let mut projects = profile.settings.from(project_type);
+        let mut projects = profile.settings.projects(project_type);
         let mut changed = false;
 
         for enabled in [true, false] {
@@ -659,8 +657,12 @@ async fn validate_profile_projects(profile: &mut KableProfile) -> Result<(), Str
                 let reason = if let Err(error) = validate_filename(&filename) {
                     Some(format!("invalid project filename: {error}"))
                 } else {
-                    match get_installed_project(project_type, &filename).await {
-                        Ok(Some(installed)) if installed.filename == filename && installed.project.project_type == project_type => {
+                    match read_installed_project_metadata(
+                        &project_root.join(project_type_folder(project_type)).join(&filename).with_extension("json"),
+                    )
+                    .await
+                    {
+                        Ok(Some(installed)) if installed.filename == filename && installed.project_type == project_type => {
                             let project_path = project_root.join(project_type_folder(project_type)).join(&filename);
 
                             match kable_fs::is_file(&project_path).await {
@@ -731,12 +733,7 @@ async fn collect_directory_projects(source: &Path, projects: &mut Vec<ArchivedPr
 ///
 /// `std::fs::File` is used here because the ZIP writer requires synchronous
 /// `Write` access and system::fs currently does not expose a streaming reader.
-async fn add_file_to_archive(
-    archive: &mut ZipWriter<File>,
-    source: &Path,
-    archive_name: &str,
-    options: SimpleFileOptions,
-) -> Result<(), String> {
+fn add_file_to_archive(archive: &mut ZipWriter<File>, source: &Path, archive_name: &str, options: SimpleFileOptions) -> Result<(), String> {
     archive.start_file(archive_name, options).map_err(|e| format!("Failed to add {archive_name} to archive: {e}"))?;
 
     let mut source_file = File::open(source).map_err(|e| format!("Failed to open file {}: {e}", source.display()))?;
@@ -783,7 +780,7 @@ async fn add_runtime_files(
         } else if file_type.is_file() {
             let archive_name = format!("{RUNTIME_PREFIX}{}", relative_path.to_string_lossy().replace('\\', "/"));
 
-            add_file_to_archive(archive, &entry, &archive_name, options).await?;
+            add_file_to_archive(archive, &entry, &archive_name, options)?;
         }
     }
 
@@ -852,36 +849,6 @@ async fn write_runtime_file(runtime_root: &Path, relative_path: &Path, contents:
     Ok(())
 }
 
-/// Create missing directories without traversing existing symlinks or files.
-fn ensure_directory_without_symlinks(path: &Path) -> Result<(), String> {
-    let mut current = PathBuf::new();
-
-    for component in path.components() {
-        current.push(component.as_os_str());
-
-        match fs::symlink_metadata(&current) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() {
-                    return Err(format!("Refusing to write through symbolic link: {}", current.display()));
-                }
-
-                if !metadata.is_dir() {
-                    return Err(format!("Expected a directory: {}", current.display()));
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                fs::create_dir(&current)
-                    .map_err(|create_error| format!("Failed to create directory {}: {create_error}", current.display()))?;
-            }
-            Err(error) => {
-                return Err(format!("Failed to inspect directory {}: {error}", current.display()));
-            }
-        }
-    }
-
-    Ok(())
-}
-
 fn ensure_target_is_safe_file(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => Err(format!("Refusing to overwrite symbolic link: {}", path.display())),
@@ -920,17 +887,47 @@ fn safe_archive_name(name: &str) -> String {
     }
 }
 
-trait ProjectFilenameExt {
-    fn filename_with_json_extension(&self) -> String;
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::test_profile;
 
-impl ProjectFilenameExt for KableProject {
-    fn filename_with_json_extension(&self) -> String {
-        Path::new(&self.filename)
-            .with_extension("json")
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("project.json")
-            .to_string()
+    #[tokio::test]
+    async fn exported_profiles_can_be_imported_again() {
+        let folder = tempfile::tempdir().expect("a temporary folder can be created");
+        let mods = kable_fs::projects_dir().expect("there is a projects folder").join(project_type_folder(ProjectType::Mod));
+        let metadata = InstalledProjectMetadata {
+            project_id: "export-test".to_string(),
+            project_type: ProjectType::Mod,
+            version_id: "1".to_string(),
+            filename: "export-test.jar".to_string(),
+        };
+
+        let mut profile = test_profile("export-original");
+        profile.settings.mods.enable(metadata.filename.clone());
+        profile.settings.mods.disable("missing.jar".to_string());
+
+        let runtime = ensure_runtime_dir(&profile.id).await.expect("the runtime folder can be created");
+        kable_fs::write_str(runtime.join("config/test.txt"), "setting", false).await.expect("files can be written");
+        kable_fs::write_str(mods.join("export-test.jar"), "jar", false).await.expect("files can be written");
+        kable_fs::write_str(mods.join("export-test.json"), &serde_json::to_string(&metadata).expect("it is valid"), false)
+            .await
+            .expect("files can be written");
+
+        let archive = export_profile(&profile, folder.path().join("export.zip")).await.expect("the profile can be exported");
+        std::fs::remove_file(mods.join("export-test.jar")).expect("the mod can be removed");
+
+        let versions = [profile.version.clone()];
+        let imported = import_profile_for_versions(&archive, "export-copy", &versions).await.expect("the profile can be imported");
+        let config = kable_fs::runtime_dir("export-copy").expect("the ID is valid").join("config/test.txt");
+
+        assert_eq!(imported.id, "export-copy");
+        assert!(imported.settings.mods.enabled.contains("export-test.jar"));
+        assert!(imported.settings.mods.disabled.is_empty());
+        assert_eq!(std::fs::read_to_string(config).expect("the setting is imported"), "setting");
+        assert_eq!(std::fs::read_to_string(mods.join("export-test.jar")).expect("the mod is imported"), "jar");
+
+        assert!(import_profile_for_versions(&archive, "export-copy", &[]).await.is_err());
+        assert!(import_profile_for_versions(&archive, "../escape", &versions).await.is_err());
     }
 }

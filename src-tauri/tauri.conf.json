@@ -27,7 +27,19 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline' https:",
+        "font-src": "'self' data: https:",
+        "img-src": "'self' data: blob: asset: http://asset.localhost https: http://textures.minecraft.net",
+        "media-src": "'self' data: blob:",
+        "connect-src": "'self' data: blob: ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'self'"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "plugins": {

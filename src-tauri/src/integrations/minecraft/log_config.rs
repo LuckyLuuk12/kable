@@ -1,10 +1,9 @@
 use crate::integrations::minecraft::versions::types::McVersionManifest;
-use crate::Logger;
+use crate::{system::download::FileDownload, Logger};
 use quick_xml::{
     events::{BytesStart, Event},
     Reader, Writer,
 };
-use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 
 pub struct LogConfigResolver {
@@ -21,16 +20,10 @@ impl LogConfigResolver {
         Ok(Self { root, kable_config_path })
     }
 
-    pub async fn ensure_config(&self, manifest: &McVersionManifest) -> Result<Option<PathBuf>, String> {
-        let Some(logging) = &manifest.logging else {
-            return Ok(None);
-        };
-
-        let Some(client) = &logging.client else {
-            return Ok(None);
-        };
-
-        let Some(file) = &client.file else {
+    /// The logging configuration file of a version, if it has one.
+    pub fn download(&self, manifest: &McVersionManifest) -> Result<Option<FileDownload>, String> {
+        let Some(file) = manifest.logging.as_ref().and_then(|logging| logging.client.as_ref()).and_then(|client| client.file.as_ref())
+        else {
             return Ok(None);
         };
 
@@ -48,35 +41,20 @@ impl LogConfigResolver {
             .filter(|name| !name.is_empty() && *name == id)
             .ok_or_else(|| format!("Minecraft manifest {} has an invalid logging configuration file id: {}", manifest.id, id))?;
 
-        let source_path = self.root.join(file_name);
+        Ok(Some(FileDownload {
+            url: url.clone(),
+            path: self.root.join(file_name),
+            size: file.size,
+            sha1: file.sha1.clone(),
+            ..Default::default()
+        }))
+    }
 
-        if source_path.is_file() && !self.verify_file(&source_path, file.sha1.as_deref()).await? {
-            Logger::warn(format!("Logging configuration {} failed verification, downloading again", source_path.display()).as_str(), None);
+    /// Generates Kable's configuration from a downloaded one.
+    pub async fn generate(&self, source_path: &Path) -> Result<PathBuf, String> {
+        self.create_kable_config(source_path).await?;
 
-            crate::system::fs::remove_file(&source_path).await?;
-        }
-
-        if !source_path.is_file() {
-            crate::system::fs::create_dir(&self.root).await?;
-
-            Logger::debug_global(format!("Downloading Minecraft logging configuration {} from {}", id, url).as_str(), None);
-
-            crate::system::net::download_to_file(url, &source_path).await?;
-
-            if !source_path.is_file() {
-                return Err(format!("Logging configuration download completed but {} does not exist", source_path.display()));
-            }
-
-            if !self.verify_file(&source_path, file.sha1.as_deref()).await? {
-                crate::system::fs::remove_file(&source_path).await?;
-
-                return Err(format!("Downloaded logging configuration {} failed SHA-1 verification", source_path.display()));
-            }
-        }
-
-        self.create_kable_config(&source_path).await?;
-
-        Ok(Some(self.kable_config_path.clone()))
+        Ok(self.kable_config_path.clone())
     }
 
     async fn create_kable_config(&self, source_path: &Path) -> Result<(), String> {
@@ -230,20 +208,5 @@ impl LogConfigResolver {
         }
 
         element.push_attribute((key, value));
-    }
-
-    async fn verify_file(&self, path: &Path, expected_sha1: Option<&str>) -> Result<bool, String> {
-        let Some(expected_sha1) = expected_sha1 else {
-            return Ok(true);
-        };
-
-        let bytes = crate::system::fs::read(path).await?;
-
-        let mut hasher = Sha1::new();
-        hasher.update(&bytes);
-
-        let actual_sha1 = format!("{:x}", hasher.finalize());
-
-        Ok(actual_sha1.eq_ignore_ascii_case(expected_sha1))
     }
 }

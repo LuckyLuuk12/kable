@@ -1,4 +1,6 @@
+pub mod activity;
 pub mod cache;
+pub mod download;
 pub mod fs;
 pub mod java;
 pub mod migration;

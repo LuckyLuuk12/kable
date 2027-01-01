@@ -6,11 +6,7 @@
 use api_types::profiles::{KableProfile, LoaderKind, ProfileVersion};
 
 use super::management;
-use crate::{
-    features::projects::compatibility::versions::compare_maven,
-    integrations::loaders::{get_loader_versions, neoforge_minecraft_version, neoforge_version},
-    Logger,
-};
+use crate::{features::projects::compatibility::versions::compare_maven, integrations::loaders::get_loader_versions, Logger};
 
 /// Lists the loader versions `profile` can switch to, newest first.
 ///
@@ -52,22 +48,17 @@ pub async fn save_edited_profile(old: KableProfile, mut new: KableProfile) -> Re
 
 /// The entries of `versions` for the same loader and Minecraft version as `current`, newest first.
 fn alternatives(current: &ProfileVersion, versions: Vec<ProfileVersion>) -> Vec<ProfileVersion> {
-    let minecraft = minecraft_version(current);
     let mut versions: Vec<ProfileVersion> = versions
         .into_iter()
-        .filter(|version| version.loader == current.loader && minecraft_version(version) == minecraft)
+        .filter(|version| version.loader == current.loader && version.minecraft_version == current.minecraft_version)
         .collect();
 
     versions.sort_by(|a, b| compare_maven(loader_version(b), loader_version(a)));
     versions
 }
 
-fn minecraft_version(version: &ProfileVersion) -> Option<String> {
-    neoforge_version(version).and_then(neoforge_minecraft_version).or_else(|| version.minecraft_version.clone())
-}
-
 fn loader_version(version: &ProfileVersion) -> &str {
-    neoforge_version(version).or(version.loader_version.as_deref()).unwrap_or_default()
+    version.loader_version.as_deref().unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -124,8 +115,12 @@ mod tests {
 
     #[test]
     fn separates_neoforge_patch_releases() {
-        // The catalog lists all of these as Minecraft 26.1.
-        let neoforge = |build: &str| version(LoaderKind::NeoForge, &format!("neoforge-26.1.{build}"), "26.1", build);
+        let neoforge = |build: &str| {
+            let (patch, _) = build.split_once('.').expect("the build starts with the patch release");
+            let minecraft = if patch == "0" { "26.1".to_string() } else { format!("26.1.{patch}") };
+
+            version(LoaderKind::NeoForge, &format!("neoforge-26.1.{build}"), &minecraft, &format!("26.1.{build}"))
+        };
         let versions = vec![neoforge("1.9"), neoforge("2.9"), neoforge("2.10"), neoforge("2.10-beta"), neoforge("0.5-beta")];
 
         assert_eq!(ids(&alternatives(&neoforge("2.9"), versions)), ["neoforge-26.1.2.10", "neoforge-26.1.2.10-beta", "neoforge-26.1.2.9"]);

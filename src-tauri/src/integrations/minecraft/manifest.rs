@@ -23,7 +23,6 @@ pub async fn resolve_manifest_chain(start: McVersionManifest) -> Result<McVersio
             .map_err(|e| format!("Failed to read parent manifest '{}' inherited by '{}': {}", parent_id, current.id, e))?;
 
         let parent = crate::integrations::minecraft::versions::load_version_manifest(raw)
-            .await
             .map_err(|e| format!("Failed to parse parent manifest '{}' inherited by '{}': {}", parent_id, current.id, e))?;
 
         chain.push(current);
@@ -198,4 +197,38 @@ fn merge_arguments(base: &mut Arguments, child: &Arguments) -> Result<(), String
 
     *base = merged;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(json: serde_json::Value) -> McVersionManifest {
+        serde_json::from_value(json).expect("the manifest is valid")
+    }
+
+    #[test]
+    fn loader_manifests_extend_the_one_of_the_game() {
+        let game = manifest(serde_json::json!({
+            "id": "1.21.8", "type": "release", "mainClass": "net.minecraft.client.main.Main", "assets": "26",
+            "libraries": [{ "name": "com.mojang:logging:1.0" }],
+            "arguments": { "game": ["--username"], "jvm": ["-cp"] }
+        }));
+        let loader = manifest(serde_json::json!({
+            "id": "fabric", "type": "release", "inheritsFrom": "1.21.8", "mainClass": "net.fabricmc.loader.Main",
+            "libraries": [{ "name": "net.fabricmc:loader:1.0" }],
+            "arguments": { "game": ["--fabric"], "jvm": [] }
+        }));
+
+        let merged = merge_manifest_chain(vec![loader, game]).expect("the manifests can be merged");
+        let libraries: Vec<_> = merged.libraries.into_iter().flatten().filter_map(|library| library.name).collect();
+        let arguments = serde_json::to_value(merged.arguments).expect("the arguments can be serialized");
+
+        assert_eq!((merged.id.as_str(), merged.assets.as_deref()), ("fabric", Some("26")));
+        assert_eq!(merged.main_class.as_deref(), Some("net.fabricmc.loader.Main"));
+        assert_eq!(merged.inherits_from, None);
+        assert_eq!(libraries, ["com.mojang:logging:1.0", "net.fabricmc:loader:1.0"]);
+        assert_eq!(arguments["game"], serde_json::json!(["--username", "--fabric"]));
+        assert!(merge_manifest_chain(Vec::new()).is_err());
+    }
 }

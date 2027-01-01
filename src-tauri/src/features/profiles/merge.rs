@@ -19,8 +19,8 @@ pub fn merge_profiles(first: &mut KableProfile, second: &mut KableProfile) -> Re
     merged_profile.metadata.favorite = first.metadata.favorite || second.metadata.favorite;
     merged_profile.metadata.last_used = std::cmp::max(first.metadata.last_used.clone(), second.metadata.last_used.clone());
     merged_profile.metadata.created = chrono::Utc::now().to_rfc3339();
-    merged_profile.metadata.times_launched = first.metadata.times_launched + second.metadata.times_launched;
-    merged_profile.metadata.total_time_played_ms = first.metadata.total_time_played_ms + second.metadata.total_time_played_ms;
+    merged_profile.metadata.times_launched = first.metadata.times_launched.saturating_add(second.metadata.times_launched);
+    merged_profile.metadata.total_time_played_ms = first.metadata.total_time_played_ms.saturating_add(second.metadata.total_time_played_ms);
 
     // The second profile determines the Minecraft version and loader.
     merged_profile.version = second.version.clone();
@@ -47,8 +47,8 @@ pub fn merge_profiles(first: &mut KableProfile, second: &mut KableProfile) -> Re
         api_types::projects::ProjectType::Resourcepack,
         api_types::projects::ProjectType::Shader,
     ] {
-        let first_projects = first.settings.from(project_type);
-        let second_projects = second.settings.from(project_type);
+        let first_projects = first.settings.projects(project_type);
+        let second_projects = second.settings.projects(project_type);
 
         let merged_projects = merge_projects(first_projects, second_projects);
         merged_profile.settings.set_projects(project_type, merged_projects);
@@ -81,58 +81,45 @@ fn merge_projects(first: Projects, second: Projects) -> Projects {
     Projects { enabled, disabled }
 }
 
+/// Merges Java arguments; for a repeated option the value of `second` wins.
+///
+/// An option and its separate value (`-cp a`) are kept together as one unit.
+/// Options that may be repeated, such as `--add-opens`, are all kept.
 fn merge_java_args(first: &[String], second: &[String]) -> Vec<String> {
-    let mut result = Vec::new();
+    let mut units: Vec<Vec<String>> = Vec::new();
     let mut positions: HashMap<String, usize> = HashMap::new();
 
-    let mut args = first.iter().chain(second.iter()).peekable();
+    for args in [first, second] {
+        let mut args = args.iter();
 
-    while let Some(arg) = args.next() {
-        let arg = arg.as_str();
+        while let Some(arg) = args.next() {
+            let mut unit = vec![arg.clone()];
 
-        // Options whose values are provided as the next argument.
-        if java_arg_takes_separate_value(arg) {
-            let value = args.next().map(String::as_str);
-
-            let Some(value) = value else {
-                // Preserve malformed or incomplete input instead of silently dropping it.
-                result.push(arg.to_string());
-                continue;
-            };
+            if java_arg_takes_separate_value(arg) {
+                unit.extend(args.next().cloned());
+            }
 
             let key = java_arg_key(arg);
 
-            if let Some(&index) = positions.get(&key) {
-                result[index] = arg.to_string();
-                result.insert(index + 1, value.to_string());
-
-                // Rebuild positions because insertion shifts later indexes.
-                positions.clear();
-                for (i, existing) in result.iter().enumerate() {
-                    if !java_arg_takes_separate_value(existing) {
-                        positions.insert(java_arg_key(existing), i);
-                    }
+            if java_arg_is_repeatable(&key) {
+                if !units.contains(&unit) {
+                    units.push(unit);
                 }
+            } else if let Some(&index) = positions.get(&key) {
+                units[index] = unit;
             } else {
-                positions.insert(key, result.len());
-                result.push(arg.to_string());
-                result.push(value.to_string());
+                positions.insert(key, units.len());
+                units.push(unit);
             }
-
-            continue;
-        }
-
-        let key = java_arg_key(arg);
-
-        if let Some(&index) = positions.get(&key) {
-            result[index] = arg.to_string();
-        } else {
-            positions.insert(key, result.len());
-            result.push(arg.to_string());
         }
     }
 
-    result
+    units.into_iter().flatten().collect()
+}
+
+/// Whether the JVM combines repeated occurrences instead of using the last one.
+fn java_arg_is_repeatable(key: &str) -> bool {
+    matches!(key, "--add-modules" | "--add-exports" | "--add-opens" | "--add-reads" | "--patch-module")
 }
 
 fn java_arg_takes_separate_value(arg: &str) -> bool {
@@ -261,4 +248,32 @@ fn java_arg_key(arg: &str) -> String {
 
     // Unrecognized options are deduplicated only when their complete strings match.
     arg.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn merge(first: &[&str], second: &[&str]) -> Vec<String> {
+        let owned = |args: &[&str]| args.iter().map(ToString::to_string).collect::<Vec<_>>();
+        merge_java_args(&owned(first), &owned(second))
+    }
+
+    #[test]
+    fn second_value_replaces_the_first() {
+        assert_eq!(merge(&["-Xmx2G", "-cp", "a", "-Dx=1"], &["-cp", "b", "-Xmx4G"]), ["-Xmx4G", "-cp", "b", "-Dx=1"]);
+    }
+
+    #[test]
+    fn repeatable_options_are_all_kept_once() {
+        assert_eq!(
+            merge(&["--add-opens", "X", "--add-opens=Z"], &["--add-opens", "Y", "--add-opens", "X"]),
+            ["--add-opens", "X", "--add-opens=Z", "--add-opens", "Y"]
+        );
+    }
+
+    #[test]
+    fn option_without_value_is_kept() {
+        assert_eq!(merge(&["-cp"], &["-Xmx1G"]), ["-cp", "-Xmx1G"]);
+    }
 }

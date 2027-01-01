@@ -20,8 +20,8 @@ use crate::features::projects::management::{
     add_project, cleanup_unreferenced_project_files, fetch_project_from_modrinth, folder_for_project_type, get_installed_project,
 };
 use crate::features::projects::smart::{normalize_loader, sort_newest_first};
-use crate::integrations::loaders::{neoforge_minecraft_version, neoforge_version};
 use crate::integrations::modrinth::ferinth_client::get_version_data;
+use crate::system::activity;
 use crate::Logger;
 
 mod metadata;
@@ -97,6 +97,9 @@ pub async fn apply_compatibility_changes(profile: KableProfile, changes: Vec<Com
 
     let downloads: Vec<(String, String)> =
         changes.iter().filter_map(|change| change.project_id.clone().zip(change.target_version_id.clone())).collect();
+
+    activity::phase("Downloading mods");
+    activity::plan(downloads.len(), 0);
 
     let results: Vec<Result<KableProject, String>> = stream::iter(downloads)
         .map(|(project_id, version_id)| async move { add_project(fetch_project_from_modrinth(project_id).await?, Some(&version_id)).await })
@@ -183,15 +186,6 @@ struct Environment {
 impl Environment {
     fn new(profile: &KableProfile) -> Self {
         let version = &profile.version;
-        let mut minecraft = version.minecraft_version.clone();
-        let mut loader_version = version.loader_version.clone();
-
-        // NeoForge 21.8.15 is stored as build "15" for Minecraft "21.8", which means 1.21.8.
-        if let Some(full_version) = neoforge_version(version) {
-            minecraft = neoforge_minecraft_version(full_version).or(minecraft);
-            loader_version = Some(full_version.to_string());
-        }
-
         let loader_name = match version.loader {
             LoaderKind::Vanilla => "Vanilla",
             LoaderKind::Fabric | LoaderKind::IrisFabric => "Fabric",
@@ -200,7 +194,12 @@ impl Environment {
             LoaderKind::Quilt => "Quilt",
         };
 
-        Self { loader: version.loader, loader_name, minecraft, loader_version }
+        Self {
+            loader: version.loader,
+            loader_name,
+            minecraft: version.minecraft_version.clone(),
+            loader_version: version.loader_version.clone(),
+        }
     }
 
     /// The version of something the game or loader itself provides, if `id` is that.
@@ -353,6 +352,11 @@ impl Resolver {
             .await?;
 
         for (filename, enabled, project, rules) in loaded {
+            // Without its versions, every alternative would seem to be missing and the advice would be to disable the mod.
+            if enabled && project.as_ref().is_some_and(|project| project.project.versions.is_empty()) {
+                return Err(format!("Couldn't check {filename}: its versions couldn't be loaded from Modrinth"));
+            }
+
             resolver.add_installed(filename, enabled, project, rules);
         }
 
@@ -487,7 +491,7 @@ impl Resolver {
             .map(|candidate| {
                 let file = self.candidate(candidate).version.as_ref().and_then(primary_file);
 
-                (candidate, file.and_then(|file| Some((file.url.clone(), u64::try_from(file.size).ok()?))))
+                (candidate, file.map(|file| (file.url.clone(), file.size)))
             })
             .collect();
 

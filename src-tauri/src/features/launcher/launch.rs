@@ -1,6 +1,7 @@
 use crate::{
     features::launcher::{resolver, runtime, runtime_inject},
     integrations::loaders::version_manifests,
+    system::activity,
     Logger,
 };
 use api_types::{launcher::LaunchResult, profiles::KableProfile};
@@ -8,15 +9,27 @@ use std::{
     process::{Command, Stdio},
     time::Instant,
 };
-use tokio::process::Command as TokioCommand;
+use tokio::{process::Command as TokioCommand, task::JoinHandle};
 
-pub async fn launch_game(
-    profile: KableProfile,
-    // _settings: &api_types::settings::CategorizedLauncherSettings,
-) -> Result<LaunchResult, String> {
+/// Launches a profile and returns as soon as the game process runs.
+pub async fn launch_game(profile: KableProfile) -> Result<LaunchResult, String> {
+    start_game(profile).await.map(|(result, _)| result)
+}
+
+/// Launches a profile and returns once the game has exited and its play time is saved.
+pub async fn launch_game_and_wait(profile: KableProfile) -> Result<(), String> {
+    let (_, exit) = start_game(profile).await?;
+
+    exit.await.map_err(|error| format!("Waiting for the game was interrupted: {error}"))
+}
+
+/// Returns the launched game and the task that follows it until it exits.
+async fn start_game(profile: KableProfile) -> Result<(LaunchResult, JoinHandle<()>), String> {
     let launch_started = Instant::now();
 
     let mut phases = PhaseTimer::new();
+
+    activity::phase("Preparing");
 
     // Ensure the version manifest and its parent manifests are installed.
     version_manifests::ensure_version_installed(&profile.version).await?;
@@ -30,7 +43,8 @@ pub async fn launch_game(
     let cmd = resolver::resolve(profile.clone(), &runtime.game_dir).await?;
     phases.mark("resolve");
 
-    log_command(&cmd, &profile);
+    let command = redacted_command(&cmd);
+    Logger::debug_global(format!("Launching game: {command}").as_str(), Some(profile.id.as_str()));
 
     // Spawn Minecraft inside the profile-specific runtime directory.
     let mut tokio_cmd = TokioCommand::new(cmd.get_program());
@@ -53,7 +67,8 @@ pub async fn launch_game(
         }
     };
 
-    let pid = child.id().unwrap_or(0);
+    // Only missing after the process has been waited for.
+    let pid = child.id().ok_or_else(|| "The game process has no ID".to_string())?;
     phases.mark("spawn");
 
     crate::system::processes::track_process(pid);
@@ -66,21 +81,21 @@ pub async fn launch_game(
 
     let (runtime_id, runtime_process, pipeline) = runtime_inject::handle_injections(profile.clone(), child);
 
-    runtime_process.run(pipeline).await?;
+    let exit = runtime_process.run(pipeline)?;
     phases.mark("inject");
 
     Logger::debug_global(format!("Game launched with PID: {}, Runtime ID: {}", pid, runtime_id).as_str(), Some(profile.id.as_str()));
 
-    // Logger::info (unlike the *_global variants) is forwarded to the frontend log view.
     Logger::info(
         format!("Launched {} in {} ms ({})", profile.version.id, launch_started.elapsed().as_millis(), phases.summary()).as_str(),
         Some(profile.id.as_str()),
     );
 
-    Ok(LaunchResult { pid, runtime_id: runtime_id.to_string(), command: format!("{:?}", cmd) })
+    Ok((LaunchResult { pid, runtime_id: runtime_id.to_string(), command }, exit))
 }
 
-fn log_command(cmd: &Command, profile: &KableProfile) {
+/// Formats the launch command for display, without the account's credentials.
+fn redacted_command(cmd: &Command) -> String {
     let program = cmd.get_program().to_string_lossy();
 
     let mut redact_next = false;
@@ -108,7 +123,7 @@ fn log_command(cmd: &Command, profile: &KableProfile) {
         .collect::<Vec<_>>()
         .join(" ");
 
-    Logger::debug_global(format!("Launching game: {program:?} {args}").as_str(), Some(profile.id.as_str()));
+    format!("{program:?} {args}")
 }
 
 /// Records the duration of consecutive launch phases.

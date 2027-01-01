@@ -1,19 +1,15 @@
 import { type AppearanceSettings, type CategorizedLauncherSettings, type CssTheme, type IconTemplate, type SoundSettings, api, app, debug } from "#lib";
-import { SvelteDate, SvelteMap } from "svelte/reactivity";
+import { EVENTS, type EventId, isEventId, isEventOn } from "#lib/events/calendar.js";
+import { BUILTIN_SOUNDPACKS, type SoundpackManifest } from "#lib/events/soundpacks.js";
+import { MusicPlayer } from "#lib/utils/music.js";
+import { untrack } from "svelte";
+import { MediaQuery, SvelteDate, SvelteMap } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
 
 type SoundpackListEntry = {
   name: string;
   displayName: string;
   type: "builtin" | "custom";
-};
-
-type SoundpackManifest = {
-  name: string;
-  version?: string;
-  author?: string;
-  sounds: Record<string, string>;
-  music?: Record<string, string[]>;
 };
 
 export class CustomizationService implements Service {
@@ -40,7 +36,13 @@ export class CustomizationService implements Service {
 
   private audioContext: AudioContext | null = null;
   private soundBuffers = new SvelteMap<string, AudioBuffer>();
+  /** The pack that the user chose. */
   private currentSoundpack = "default";
+  /** The pack that is in use, which differs from the chosen one during an event. */
+  private loadedSoundpack = "default";
+  /** The pack that was asked for last, which may still be loading. */
+  private requestedSoundpack = "default";
+  private soundpackRevision = 0;
   private soundpackMetadata: SoundpackManifest | null = null;
   private soundInitialized = false;
 
@@ -48,12 +50,7 @@ export class CustomizationService implements Service {
   private soundVolume = 1.0;
   private musicVolume = 0.5;
 
-  private currentMusicSource: AudioBufferSourceNode | null = null;
-  private currentMusicGainNode: GainNode | null = null;
-  private musicPlaylist: string[] = [];
-  private currentMusicIndex = 0;
-  private musicLoop = true;
-  private musicShuffle = false;
+  private music: MusicPlayer | null = null;
 
   private readonly defaultSoundpack: SoundpackManifest = {
     name: "default",
@@ -94,68 +91,57 @@ export class CustomizationService implements Service {
   }
 
   /* Events & Fun */
-  isCRSTMS(): boolean {
-    const now = new SvelteDate();
-    return now.getMonth() === 11 && now.getDate() >= 20 && now.getDate() <= 28 && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isAPFL(): boolean {
-    const now = new SvelteDate();
-    return now.getMonth() === 3 && now.getDate() >= 1 && now.getDate() <= 10 && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isHLWN(): boolean {
-    const now = new SvelteDate();
-    return now.getMonth() === 9 && now.getDate() >= 25 && now.getDate() <= 31 && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isEST(): boolean {
-    const now = new SvelteDate();
-    const start = new SvelteDate(now.getFullYear(), 2, 20);
-    const end = new SvelteDate(now.getFullYear(), 3, 10);
-    return now >= start && now <= end && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isNWYR(): boolean {
-    const now = new SvelteDate();
-    const start = new SvelteDate(now.getFullYear(), 11, 31);
-    const end = new SvelteDate(now.getFullYear() + 1, 0, 10);
-    return now >= start && now <= end && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isBRTD(): boolean {
-    const now = new SvelteDate();
-    const start = new SvelteDate(now.getFullYear(), 6, 13);
-    const end = new SvelteDate(now.getFullYear(), 6, 14);
-    return now >= start && now <= end && (this.settings?.misc?.enable_fun ?? true);
-  }
-  isEventActive() {
-    return this.isCRSTMS() || this.isNWYR() || this.isHLWN() || this.isEST() || this.isAPFL() || this.isBRTD();
-  }
-  private getActiveEventTheme(): string | null {
-    if (!(this.settings?.misc?.enable_fun ?? true)) {
-      return null;
-    }
-    const fun = this.settings?.advanced?.extra?.["fun"];
-    debug(
-      "[CustomizationService] Checking for active event theme:",
-      fun,
-      "CRSTMS:",
-      this.isCRSTMS(),
-      "NWYR:",
-      this.isNWYR(),
-      "HLWN:",
-      this.isHLWN(),
-      "EST:",
-      this.isEST(),
-      "APFL:",
-      this.isAPFL(),
-      "BRTD:",
-      this.isBRTD(),
-    );
-    if (fun == "crstms" || this.isCRSTMS()) return "builtin:crstms";
-    if (fun == "nwyr" || this.isNWYR()) return "builtin:nwyr";
-    if (fun == "hlwn" || this.isHLWN()) return "builtin:hlwn";
-    if (fun == "est" || this.isEST()) return "builtin:est";
-    if (fun == "apfl" || this.isAPFL()) return "builtin:apfl";
-    if (fun == "brtd" || this.isBRTD()) return "builtin:brtd";
 
-    return null;
+  /** The event in `advanced.extra.fun`, with which testers can try an event on any day. */
+  private get forcedEvent(): EventId | null {
+    const chosen = this.settings?.advanced?.extra?.["fun"];
+    return isEventId(chosen) && (this.settings?.misc?.enable_fun ?? true) ? chosen : null;
+  }
+
+  /** Whether an event is going on. */
+  isEvent(event: EventId): boolean {
+    // Until the settings are known, it is unknown whether the user wants this.
+    if (!this.settings || !(this.settings.misc?.enable_fun ?? true)) return false;
+
+    return this.forcedEvent ? this.forcedEvent === event : isEventOn(event, new SvelteDate());
+  }
+
+  /** The event that decides the theme, background and sounds. */
+  get activeEvent(): EventId | null {
+    return EVENTS.find((event) => this.isEvent(event)) ?? null;
+  }
+
+  private stopWatchingEvents: (() => void) | null = null;
+
+  /** Applies the theme and sounds of another event as soon as the settings ask for it. */
+  private watchEvents(): void {
+    const current = () => `${this.activeEvent} ${this.forcedEvent}`;
+    let applied = untrack(current);
+
+    this.stopWatchingEvents?.();
+    this.stopWatchingEvents = $effect.root(() => {
+      $effect(() => {
+        const event = current();
+        if (event === applied) return;
+
+        applied = event;
+        untrack(() => void Promise.allSettled([this.initializeAppearance(), this.reloadEventSounds()]));
+      });
+    });
+  }
+
+  private readonly reducedMotion = new MediaQuery("prefers-reduced-motion: reduce");
+
+  /** Whether event backgrounds and the April Fools title may move. */
+  get animateEvents(): boolean {
+    const choice = this.settings?.misc?.event_animations ?? "system";
+    return choice === "system" ? !this.reducedMotion.current : choice === "always";
+  }
+
+  /** The theme that replaces the user's own one. April Fools has none. */
+  get activeEventTheme(): string | null {
+    const event = this.activeEvent;
+    return event && event !== "apfl" ? `builtin:${event}` : null;
   }
 
   /**
@@ -176,6 +162,7 @@ export class CustomizationService implements Service {
       }
     }
 
+    this.watchEvents();
     await Promise.allSettled([this.initializeAppearance(), this.initializeSoundSystem()]);
   }
 
@@ -192,7 +179,10 @@ export class CustomizationService implements Service {
     this.selectedIconTemplate = appearance.icon_template ?? null;
 
     const savedThemeId = appearance.theme ?? null;
-    const eventThemeId = this.getActiveEventTheme();
+    const eventThemeId = this.activeEventTheme;
+
+    // A theme that is still loading is outdated now.
+    this.cssThemeRevision++;
 
     // Event themes temporarily override the user's preferred theme.
     const effectiveThemeId = eventThemeId ?? savedThemeId;
@@ -412,7 +402,7 @@ export class CustomizationService implements Service {
    */
   private async applyCssTheme(themeId: string): Promise<void> {
     const revision = ++this.cssThemeRevision;
-    const effectiveThemeId = this.getActiveEventTheme() ?? themeId;
+    const effectiveThemeId = this.activeEventTheme ?? themeId;
 
     debug("[CustomizationService] Applying CSS theme:", effectiveThemeId);
 
@@ -590,13 +580,20 @@ export class CustomizationService implements Service {
   // #region SOUNDS
 
   private async initializeSoundSystem(): Promise<void> {
-    if (this.soundInitialized || this.isSoundsLoading) return;
+    if (this.isSoundsLoading) return;
+
+    if (this.soundInitialized) {
+      // An event may have started or ended, which changes the sounds.
+      await this.loadSoundpack(this.currentSoundpack);
+      return;
+    }
 
     this.isSoundsLoading = true;
     this.soundError = null;
 
     try {
       this.audioContext = new AudioContext();
+      this.music = new MusicPlayer();
 
       this.applySoundSettings(this.settings?.appearance?.sound_settings);
 
@@ -621,6 +618,15 @@ export class CustomizationService implements Service {
     } finally {
       this.isSoundsLoading = false;
     }
+
+    // The event may have changed while the sounds were loading.
+    await this.reloadEventSounds();
+  }
+
+  /** Loads the sounds again if the current event needs others than the ones in use. */
+  private async reloadEventSounds(): Promise<void> {
+    if (!this.soundInitialized || this.effectiveSoundpack(this.currentSoundpack) === this.requestedSoundpack) return;
+    await this.loadSoundpack(this.currentSoundpack);
   }
 
   private applySoundSettings(soundSettings?: SoundSettings): void {
@@ -629,28 +635,37 @@ export class CustomizationService implements Service {
     this.masterVolume = (soundSettings?.master_volume ?? 100) / 100;
     this.soundVolume = (soundSettings?.sound_volume ?? 100) / 100;
     this.musicVolume = (soundSettings?.music_volume ?? 50) / 100;
-    this.currentSoundpack = soundSettings?.selected_soundpack ?? "default";
+    this.music?.setVolume(this.musicVolume * this.masterVolume);
+
+    // The pack of an event can't be chosen, it only plays during that event.
+    const chosen = soundSettings?.selected_soundpack ?? "default";
+    this.currentSoundpack = BUILTIN_SOUNDPACKS.some((pack) => pack.event && pack.id === chosen) ? "default" : chosen;
     this.selectedSoundpack = this.currentSoundpack;
   }
 
   private async updateAvailableSoundpacks(): Promise<void> {
+    let custom: string[] = [];
+
     try {
-      const packs = await api.listSoundpacks();
-      this.availableSoundpacks = packs.map((pack) => ({
-        name: pack,
-        displayName: pack.charAt(0).toUpperCase() + pack.slice(1),
-        type: pack === "default" ? "builtin" : "custom",
-      }));
+      custom = (await api.listSoundpacks()).filter((pack) => pack !== "default");
     } catch (error) {
       console.error("[CustomizationService] Failed to list soundpacks:", error);
-      this.availableSoundpacks = [
-        {
-          name: "default",
-          displayName: "Default",
-          type: "builtin",
-        },
-      ];
     }
+
+    this.availableSoundpacks = [
+      { name: "default", displayName: "Default", type: "builtin" },
+      ...BUILTIN_SOUNDPACKS.filter((pack) => !pack.event).map(({ id, displayName }) => ({ name: id, displayName, type: "builtin" as const })),
+      ...custom.map((pack) => ({ name: pack, displayName: pack.charAt(0).toUpperCase() + pack.slice(1), type: "custom" as const })),
+    ];
+  }
+
+  /**
+   * Returns the pack that is really used. During an event, its pack replaces the default one.
+   * A pack that the user chose is kept, unless a tester forces an event.
+   */
+  private effectiveSoundpack(packName: string): string {
+    if (packName !== "default" && !this.forcedEvent) return packName;
+    return BUILTIN_SOUNDPACKS.find((pack) => pack.event && this.isEvent(pack.event))?.id ?? packName;
   }
 
   private async loadSoundpackManifest(packName: string): Promise<SoundpackManifest> {
@@ -659,8 +674,7 @@ export class CustomizationService implements Service {
     }
 
     try {
-      const fileData = await api.loadSoundpackFile(packName, "soundpack.json");
-      const manifestText = new TextDecoder().decode(new Uint8Array(fileData));
+      const manifestText = await (await this.loadPackFile(packName, "soundpack.json")).text();
       const parsed = JSON.parse(manifestText) as Partial<SoundpackManifest>;
 
       if (!parsed.sounds) {
@@ -680,123 +694,22 @@ export class CustomizationService implements Service {
     }
   }
 
-  private async loadSound(packName: string, filename: string, key: string): Promise<void> {
-    try {
-      let audioData: Uint8Array;
+  /** Reads a file of a soundpack. Built-in ones are part of the frontend, the others come from the backend. */
+  private async loadPackFile(packName: string, file: string): Promise<Blob> {
+    const builtin = BUILTIN_SOUNDPACKS.find((pack) => pack.id === packName);
 
-      if (packName === "default") {
-        const response = await fetch(`/sounds/${filename}`);
-
-        if (!response.ok) {
-          console.warn(`[CustomizationService] Default sound not found: ${filename}, skipping`);
-          return;
-        }
-
-        audioData = new Uint8Array(await response.arrayBuffer());
-      } else {
-        const fileData = await api.loadSoundpackFile(packName, filename);
-        audioData = new Uint8Array(fileData);
-      }
-
-      if (!this.audioContext) {
-        throw new Error("AudioContext not initialized");
-      }
-
-      const buffer = new Uint8Array(audioData).buffer as ArrayBuffer;
-      const audioBuffer = await this.audioContext.decodeAudioData(buffer);
-      this.soundBuffers.set(key, audioBuffer);
-    } catch (error) {
-      console.error(`[CustomizationService] Failed to load sound file ${filename}:`, error);
-      throw error;
+    if (builtin || packName === "default") {
+      const response = await fetch(builtin ? `/sounds/packs/${builtin.folder}/${file}` : `/sounds/${file}`);
+      if (!response.ok) throw new Error(`${file} of soundpack ${packName} not found: ${response.status}`);
+      return response.blob();
     }
+
+    return new Blob([new Uint8Array(await api.loadSoundpackFile(packName, file))]);
   }
 
-  private async playNextMusicTrack(volume?: number): Promise<void> {
-    if (!this.isMusicEnabled || !this.audioContext || this.musicPlaylist.length === 0) {
-      return;
-    }
-
-    const trackPath = this.musicPlaylist[this.currentMusicIndex];
-
-    try {
-      const fileData = await api.loadSoundpackFile(this.currentSoundpack, trackPath);
-      const audioData = new Uint8Array(fileData);
-      const buffer = new Uint8Array(audioData).buffer as ArrayBuffer;
-      const audioBuffer = await this.audioContext.decodeAudioData(buffer);
-
-      const source = this.audioContext.createBufferSource();
-      source.buffer = audioBuffer;
-
-      const gainNode = this.audioContext.createGain();
-      const trackVolume = volume ?? 1.0;
-      gainNode.gain.value = trackVolume * this.musicVolume * this.masterVolume;
-
-      this.currentMusicSource = source;
-      this.currentMusicGainNode = gainNode;
-
-      source.connect(gainNode);
-      gainNode.connect(this.audioContext.destination);
-
-      source.onended = () => {
-        this.handleMusicTrackEnd();
-      };
-
-      source.start(0);
-      console.log(`[CustomizationService] Playing music track: ${trackPath}`);
-    } catch (error) {
-      console.error(`[CustomizationService] Failed to play music track ${trackPath}:`, error);
-      this.handleMusicTrackEnd();
-    }
-  }
-
-  private handleMusicTrackEnd(): void {
-    if (this.currentMusicSource) {
-      try {
-        this.currentMusicSource.disconnect();
-      } catch {
-        // Ignore disconnect errors.
-      }
-
-      this.currentMusicSource = null;
-    }
-
-    if (this.currentMusicGainNode) {
-      try {
-        this.currentMusicGainNode.disconnect();
-      } catch {
-        // Ignore disconnect errors.
-      }
-
-      this.currentMusicGainNode = null;
-    }
-
-    this.currentMusicIndex++;
-
-    if (this.currentMusicIndex >= this.musicPlaylist.length) {
-      if (this.musicLoop) {
-        this.currentMusicIndex = 0;
-
-        if (this.musicShuffle) {
-          this.shufflePlaylist();
-        }
-
-        void this.playNextMusicTrack();
-      } else {
-        this.musicPlaylist = [];
-        this.currentMusicIndex = 0;
-      }
-
-      return;
-    }
-
-    void this.playNextMusicTrack();
-  }
-
-  private shufflePlaylist(): void {
-    for (let index = this.musicPlaylist.length - 1; index > 0; index--) {
-      const randomIndex = Math.floor(Math.random() * (index + 1));
-      [this.musicPlaylist[index], this.musicPlaylist[randomIndex]] = [this.musicPlaylist[randomIndex], this.musicPlaylist[index]];
-    }
+  private async loadSound(packName: string, file: string): Promise<AudioBuffer> {
+    if (!this.audioContext) throw new Error("AudioContext not initialized");
+    return this.audioContext.decodeAudioData(await (await this.loadPackFile(packName, file)).arrayBuffer());
   }
 
   get sound(): SoundSettings | undefined {
@@ -827,38 +740,55 @@ export class CustomizationService implements Service {
   }
 
   async loadSoundpack(packName: string): Promise<void> {
+    const revision = ++this.soundpackRevision;
+    const source = this.effectiveSoundpack(packName);
+    this.requestedSoundpack = source;
+
     try {
-      console.log(`[CustomizationService] Loading soundpack: ${packName}`);
+      const metadata = await this.loadSoundpackManifest(source);
 
-      const metadata = await this.loadSoundpackManifest(packName);
-      this.soundpackMetadata = metadata;
+      // Built-in packs only contain the sounds that differ from the default ones.
+      const defaults = source.startsWith("builtin:") ? Object.entries(this.defaultSoundpack.sounds).filter(([key]) => !(key in metadata.sounds)) : [];
+      const files = [...defaults.map(([key, file]) => [key, "default", file]), ...Object.entries(metadata.sounds).map(([key, file]) => [key, source, file])];
+
+      const loaded = await Promise.all(
+        files.map(async ([key, pack, file]): Promise<[string, AudioBuffer] | null> => {
+          try {
+            return [key, await this.loadSound(pack, file)];
+          } catch (error) {
+            console.warn(`[CustomizationService] Failed to load sound ${key}: ${error}`);
+            return null;
+          }
+        }),
+      );
+
+      // Another pack was chosen in the meantime.
+      if (revision !== this.soundpackRevision) return;
+
       this.soundBuffers.clear();
+      for (const entry of loaded) if (entry) this.soundBuffers.set(...entry);
 
-      for (const [key, filename] of Object.entries(metadata.sounds)) {
-        try {
-          await this.loadSound(packName, filename, key);
-        } catch (error) {
-          console.warn(`[CustomizationService] Failed to load sound ${key}: ${error}`);
-        }
-      }
-
+      this.soundpackMetadata = metadata;
+      this.loadedSoundpack = source;
       this.currentSoundpack = packName;
       this.selectedSoundpack = packName;
+      this.playPackMusic();
 
-      console.log(`[CustomizationService] Loaded ${this.soundBuffers.size} sounds from ${packName}`);
+      console.log(`[CustomizationService] Loaded ${this.soundBuffers.size} sounds from ${source}`);
     } catch (error) {
-      console.error(`[CustomizationService] Failed to load soundpack ${packName}:`, error);
+      console.error(`[CustomizationService] Failed to load soundpack ${source}:`, error);
       throw error;
     }
   }
 
-  playSound(key: string, options: { volume?: number; loop?: boolean } = {}): void {
+  /** With `optional`, nothing is logged when the current pack does not have the sound. */
+  playSound(key: string, options: { volume?: number; loop?: boolean; optional?: boolean } = {}): void {
     if (!this.isSoundEnabled || !this.audioContext) return;
 
     const buffer = this.soundBuffers.get(key);
 
     if (!buffer) {
-      console.warn(`[CustomizationService] Sound not found: ${key}`);
+      if (!options.optional) console.warn(`[CustomizationService] Sound not found: ${key}`);
       return;
     }
 
@@ -892,63 +822,36 @@ export class CustomizationService implements Service {
   }
 
   async playBackgroundMusic(playlistKey: string, options: { shuffle?: boolean; loop?: boolean; volume?: number } = {}): Promise<void> {
-    if (!this.isMusicEnabled || !this.audioContext || !this.soundpackMetadata) {
-      return;
-    }
-
-    this.stopBackgroundMusic();
+    if (!this.isMusicEnabled || !this.music || !this.soundpackMetadata) return;
 
     const playlist = this.soundpackMetadata.music?.[playlistKey];
 
     if (!playlist || playlist.length === 0) {
       console.warn(`[CustomizationService] Music playlist not found: ${playlistKey}`);
+      this.stopBackgroundMusic();
       return;
     }
 
-    this.musicPlaylist = [...playlist];
-    this.musicShuffle = options.shuffle ?? false;
-    this.musicLoop = options.loop ?? true;
-    this.currentMusicIndex = 0;
+    const pack = this.loadedSoundpack;
+    await this.music.play(playlist, (track) => this.loadPackFile(pack, track), options);
+  }
 
-    if (this.musicShuffle) {
-      this.shufflePlaylist();
-    }
+  /** Plays the `menu` music of the current pack, or else its first playlist. */
+  private playPackMusic(): void {
+    const playlists = this.soundpackMetadata?.music ?? {};
+    const key = playlists.menu ? "menu" : Object.keys(playlists)[0];
 
-    await this.playNextMusicTrack(options.volume);
+    if (key) void this.playBackgroundMusic(key, { shuffle: true });
+    else this.stopBackgroundMusic();
   }
 
   stopBackgroundMusic(): void {
-    if (this.currentMusicSource) {
-      try {
-        this.currentMusicSource.stop();
-        this.currentMusicSource.disconnect();
-      } catch {
-        // Ignore stop/disconnect errors.
-      }
-
-      this.currentMusicSource = null;
-    }
-
-    if (this.currentMusicGainNode) {
-      try {
-        this.currentMusicGainNode.disconnect();
-      } catch {
-        // Ignore disconnect errors.
-      }
-
-      this.currentMusicGainNode = null;
-    }
-
-    this.musicPlaylist = [];
-    this.currentMusicIndex = 0;
+    this.music?.stop();
   }
 
   setMasterVolume(volume: number): void {
     this.masterVolume = Math.max(0, Math.min(100, volume)) / 100;
-
-    if (this.currentMusicGainNode) {
-      this.currentMusicGainNode.gain.value = this.musicVolume * this.masterVolume;
-    }
+    this.music?.setVolume(this.musicVolume * this.masterVolume);
   }
 
   setSoundVolume(volume: number): void {
@@ -957,10 +860,7 @@ export class CustomizationService implements Service {
 
   setMusicVolume(volume: number): void {
     this.musicVolume = Math.max(0, Math.min(100, volume)) / 100;
-
-    if (this.currentMusicGainNode) {
-      this.currentMusicGainNode.gain.value = this.musicVolume * this.masterVolume;
-    }
+    this.music?.setVolume(this.musicVolume * this.masterVolume);
   }
 
   setSoundEnabled(enabled: boolean): void {
@@ -1000,9 +900,8 @@ export class CustomizationService implements Service {
       this.scheduleSave();
     }
 
-    if (!enabled) {
-      this.stopBackgroundMusic();
-    }
+    if (enabled) this.playPackMusic();
+    else this.stopBackgroundMusic();
   }
 
   async importSoundpackZip(path: string) {
@@ -1031,6 +930,9 @@ export class CustomizationService implements Service {
    * Clean up service-owned resources.
    */
   async destroy() {
+    this.stopWatchingEvents?.();
+    this.stopWatchingEvents = null;
+
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
@@ -1040,7 +942,8 @@ export class CustomizationService implements Service {
     this.cssThemeRevision++;
     this.removeCustomCSS("Service destroy");
 
-    this.stopBackgroundMusic();
+    this.music?.destroy();
+    this.music = null;
 
     if (this.audioContext) {
       try {
@@ -1056,6 +959,8 @@ export class CustomizationService implements Service {
     this.soundpackMetadata = null;
     this.soundInitialized = false;
     this.currentSoundpack = "default";
+    this.loadedSoundpack = "default";
+    this.requestedSoundpack = "default";
     this.selectedSoundpack = "default";
     this.availableSoundpacks = [];
     this.isSoundsLoading = false;

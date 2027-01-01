@@ -11,7 +11,7 @@ Initializes all required services on mount.
 ```
 -->
 <script lang="ts">
-import { app, buttonSound, error, Icon, PlayerHead } from "#lib";
+import { app, buttonSound, error, EventBackground, Icon, PlayerHead } from "#lib";
 import "#lib/styles/global.scss";
 import { resolve } from "$app/paths";
 import { page } from "$app/state";
@@ -38,6 +38,9 @@ let navItems = $derived([
 // State for navigation collapse
 let activeAccount = $derived(app.authService.activeAccount);
 let isNavCollapsed = $state(true);
+
+// April Fools has no background of its own
+let festiveEvent = $derived(app.customizationService.activeEventTheme ? app.customizationService.activeEvent : null);
 let currentPath = $derived(page.url.pathname);
 
 function toggleNavigation() {
@@ -176,7 +179,7 @@ onDestroy(() => {
         </div>
         <div class="header-content" class:collapsed={isNavCollapsed}>
           <h1 class="app-title">{activeAccount?.username}</h1>
-          <span class="app-subtitle">{!!activeAccount?.access_token ? "Logged in" : "Not logged in"}</span>
+          <span class="app-subtitle">{activeAccount ? "Logged in" : "Not logged in"}</span>
         </div>
       </a>
     </div>
@@ -227,7 +230,10 @@ onDestroy(() => {
     </div>
   </nav>
 
-  <div class="content">
+  <div class="content" class:festive={festiveEvent !== null}>
+    {#if festiveEvent}
+      <EventBackground event={festiveEvent} />
+    {/if}
     {@render children()}
   </div>
 </div>
@@ -423,6 +429,12 @@ onDestroy(() => {
   min-height: 0;
   overflow: hidden;
   transition: margin-left 0.3s ease;
+
+  // Keeps the event background behind the page, but in front of the background color.
+  &.festive {
+    position: relative;
+    isolation: isolate;
+  }
 }
 
 // Mobile responsive behavior

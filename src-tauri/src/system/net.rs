@@ -1,8 +1,25 @@
-// Placeholder for network utilities
-// Will add functions for downloading files, checking connectivity, etc.
+//! The shared HTTP client and the OAuth adapter.
+
+use std::{sync::LazyLock, time::Duration};
 
 use oauth2::http::{Error as HttpError, Response as RawResponse};
 use oauth2::{HttpRequest, HttpResponse};
+
+/// Used for every request, so that connections are reused and none can hang forever.
+///
+/// There is no limit on the total time, because large downloads may take long
+/// as long as data keeps arriving.
+static HTTP: LazyLock<reqwest::Client> =
+    LazyLock::new(|| client_builder().build().expect("the HTTP client configuration is static and valid"));
+
+pub fn http() -> &'static reqwest::Client {
+    &HTTP
+}
+
+/// A client builder with Kable's timeouts, for clients with special requirements.
+pub fn client_builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(30))
+}
 
 /// Concrete error type for the OAuth HTTP adapter.
 /// We need a sized, concrete error type so oauth2's generic bounds are satisfied.
@@ -26,12 +43,10 @@ impl std::error::Error for OAuthRequestError {}
 /// Small adapter that sends oauth2 HttpRequest using reqwest and returns oauth2 HttpResponse.
 /// Returns a concrete error type so it satisfies oauth2's request_async expected bounds.
 pub async fn async_http_client(request: HttpRequest) -> Result<HttpResponse, OAuthRequestError> {
-    let client = reqwest::Client::new();
-
     // Build reqwest request using the http::Request accessors
     let method = request.method().clone();
     let uri = request.uri().to_string();
-    let mut req_builder = client.request(method, uri);
+    let mut req_builder = http().request(method, uri);
 
     // body() returns &Vec<u8>
     let body = request.body().clone();
@@ -53,41 +68,7 @@ pub async fn async_http_client(request: HttpRequest) -> Result<HttpResponse, OAu
     Ok(http_resp)
 }
 
-pub type NetResult<T> = Result<T, String>;
-
-pub async fn download_to_file(url: &str, path: &std::path::Path) -> NetResult<()> {
-    let resp = reqwest::get(url).await.map_err(|e| e.to_string())?;
-
-    if !resp.status().is_success() {
-        return Err(format!("HTTP error: {}", resp.status()));
-    }
-
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-
-    crate::system::fs::write(path, &bytes, true).await?;
-
-    // if let Some(parent) = path.parent() {
-    //     tokio::fs::create_dir_all(parent).await.map_err(|e| e.to_string())?;
-    // }
-
-    // let mut file = tokio::fs::File::create(path).await.map_err(|e| e.to_string())?;
-
-    // file.write_all(&bytes).await.map_err(|e| e.to_string())?;
-
-    Ok(())
-}
-
-pub async fn download_bytes(url: &str) -> NetResult<Vec<u8>> {
-    let resp = reqwest::get(url).await.map_err(|e| e.to_string())?;
-
-    if !resp.status().is_success() {
-        return Err(format!("HTTP error: {}", resp.status()));
-    }
-
-    resp.bytes().await.map(|b| b.to_vec()).map_err(|e| e.to_string())
-}
-
-pub async fn open_url(url: String) -> Result<(), String> {
+pub fn open_url(url: String) -> Result<(), String> {
     // #[cfg(target_os = "windows")]
     // {
     //     std::process::Command::new("cmd")

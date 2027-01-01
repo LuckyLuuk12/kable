@@ -15,7 +15,7 @@ pub async fn browse(
     browse_cached(search, project_type, smart_filter, profile.version.loader.to_string(), profile.version.minecraft_version).await
 }
 
-#[persistent_cache(parent = "projects", ttl_secs = 302400)]
+#[persistent_cache(parent = "projects", ttl_secs = 302400, offline_fallback)]
 async fn browse_cached(
     mut search: ProjectSearch,
     project_type: ProjectType,

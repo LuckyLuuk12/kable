@@ -1,5 +1,6 @@
 <script lang="ts">
 import { app, error, Icon, type KableProfile } from "#lib";
+import { pranks, ramJoke } from "#lib/events/pranks.svelte.js";
 import { onMount } from "svelte";
 
 let {
@@ -571,6 +572,10 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
             </div>
           </div>
 
+          {#if pranks.isOn}
+            <p class="ram-joke">{ramJoke(maxRamAllocation, maxRamLimit)}</p>
+          {/if}
+
           <p class="setting-description">
             The maximum Java heap size. Leave enough memory for Windows and other applications; this limit reserves memory for Java to use, not memory that is always
             consumed.
@@ -1062,6 +1067,14 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
           }
         }
       }
+    }
+
+    .ram-joke {
+      margin: 0.25rem 0;
+
+      color: $color-accent;
+      font-size: 0.75rem;
+      font-style: italic;
     }
 
     .setting-description {

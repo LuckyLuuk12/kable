@@ -54,6 +54,11 @@ impl LogEvent {
         Self { level, message: message.into(), fn_name, instance_id, context, value, timestamp }
     }
 
+    /// An event that happens now, without further details.
+    pub fn message(level: LogLevel, message: impl Into<String>) -> Self {
+        Self::new(level, message, None, None, None, None, current_timestamp())
+    }
+
     /// Strict frontend contract.
     pub fn to_frontend(&self) -> Value {
         serde_json::json!({

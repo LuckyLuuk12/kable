@@ -88,11 +88,14 @@ impl LogInstanceStatus {
     }
 
     fn from_exit_code(code: i32) -> Self {
+        /// Windows: closed with Ctrl+C or its console window (`STATUS_CONTROL_C_EXIT`).
+        const CONTROL_C_EXIT: i32 = 0xC000_013A_u32 as i32;
+
         match code {
             0 => Self::Closed,
-            130 | 143 | -1073741510 => Self::Stopped,
-            code if !(0..=128).contains(&code) => Self::Crashed,
-            _ => Self::Stopped,
+            // Unix: ended by SIGINT or SIGTERM.
+            130 | 143 | CONTROL_C_EXIT => Self::Stopped,
+            _ => Self::Crashed,
         }
     }
 }
@@ -401,7 +404,7 @@ fn store() -> MutexGuard<'static, Store> {
             })
         })
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
+        .expect("log store lock poisoned")
 }
 
 /// Emits batched change notifications so a burst of log lines costs one event.

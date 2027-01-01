@@ -9,7 +9,7 @@ use serde::Serialize;
 /// IMPORTANT:
 /// - inputs must be serializable via serde
 /// - tuple serialization is used for multi-arg functions
-#[allow(dead_code)]
+#[allow(dead_code, reason = "kept next to the hashing that is used, for other kinds of storage")]
 pub fn hash_args<T: Serialize>(args: &T) -> String {
     let bytes = encode_to_vec(args, standard()).expect("failed to encode cache key args");
 

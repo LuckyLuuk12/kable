@@ -131,6 +131,7 @@ pub struct AdvancedSettings {
 pub struct MiscSettings {
     /// I keep this mostly undocumented because it is open-source and I don't want to spoil the fun features (:
     pub enable_fun: bool,
+    pub event_animations: EventAnimations,
 }
 
 //?---------------------------------------------------------------------
@@ -148,6 +149,17 @@ pub enum OnGameAction {
     /// Opens a specific page by name, e.g. "home", "logs", etc.
     Open(String),
     Restart,
+}
+
+/// Whether the backgrounds of events move.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum EventAnimations {
+    /// Follows the animation setting of the operating system.
+    #[default]
+    System,
+    Always,
+    Never,
 }
 
 /// This determines HOW, once checked, to perform the update.
@@ -218,7 +230,7 @@ impl Default for SoundSettings {
             // Avoid blasting users' ears when the game starts.
             master_volume: 25,
             sound_volume: 100,
-            music_volume: 100,
+            music_volume: 50,
             selected_soundpack: "default".to_string(),
         }
     }
@@ -274,6 +286,6 @@ impl Default for AdvancedSettings {
 
 impl Default for MiscSettings {
     fn default() -> Self {
-        Self { enable_fun: true }
+        Self { enable_fun: true, event_animations: EventAnimations::default() }
     }
 }

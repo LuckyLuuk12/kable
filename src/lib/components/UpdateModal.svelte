@@ -11,7 +11,7 @@ Respects user's update mode preference.
 @prop {(() => void) | undefined} ondownload - Callback to download update for later
 -->
 <script lang="ts">
-import { Icon, error } from "#lib";
+import { Icon, error, sanitizeHtml } from "#lib";
 import { clickSound, successSound } from "#lib/actions/index.js";
 import { marked } from "marked";
 
@@ -63,7 +63,7 @@ $effect(() => {
       });
 
       if (!cancelled) {
-        releaseNotesHtml = html;
+        releaseNotesHtml = sanitizeHtml(html);
       }
     } catch (err) {
       if (!cancelled) {
@@ -174,7 +174,7 @@ function handleKeydown(event: KeyboardEvent): void {
             <h3>What's New</h3>
 
             <div class="notes-content markdown-content">
-              <!-- Only render sanitized HTML here if release notes are not fully trusted. -->
+              <!-- Sanitized when it is parsed. -->
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html releaseNotesHtml}
             </div>

@@ -10,7 +10,7 @@ and other general launcher features.
 ```
 -->
 <script lang="ts">
-import { app, error } from "#lib";
+import { app, type MiscSettings } from "#lib";
 
 function setEnableFun(enabled: boolean) {
   const settings = app.customizationService.settings;
@@ -25,10 +25,14 @@ function setEnableFun(enabled: boolean) {
   };
 
   app.customizationService.scheduleSave();
-  // Force a re-render of the UI to reflect the change in settings
-  app.customizationService.restart().catch((err) => {
-    error("Failed to restart customization service:", err);
-  });
+}
+
+function setEventAnimations(choice: MiscSettings["event_animations"]) {
+  const settings = app.customizationService.settings;
+  if (!settings) return;
+
+  app.customizationService.settings = { ...settings, misc: { ...settings.misc, event_animations: choice } };
+  app.customizationService.scheduleSave();
 }
 </script>
 
@@ -58,6 +62,27 @@ function setEnableFun(enabled: boolean) {
           </label>
         </div>
       </div>
+
+      {#if app.customizationService.settings.misc?.enable_fun}
+        <div class="setting-item">
+          <div class="setting-info">
+            <label for="event-animations">Moving Backgrounds</label>
+            <p class="setting-description">Whether decorative backgrounds may move. They always stand still while Kable is not in focus.</p>
+          </div>
+
+          <div class="setting-control">
+            <select
+              id="event-animations"
+              value={app.customizationService.settings.misc.event_animations ?? "system"}
+              onchange={(event) => setEventAnimations((event.currentTarget as HTMLSelectElement).value as MiscSettings["event_animations"])}
+            >
+              <option value="system">Same as the System</option>
+              <option value="always">Always</option>
+              <option value="never">Never</option>
+            </select>
+          </div>
+        </div>
+      {/if}
     </form>
   </div>
 {/if}
@@ -248,6 +273,24 @@ input[type="checkbox"]:checked::after {
   .setting-control {
     width: 100%;
     min-width: 0;
+  }
+}
+
+select {
+  width: 100%;
+  max-width: 20rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid $color-border;
+  border-radius: $radius-md;
+  background: $color-surface-2;
+  color: $color-text;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: $color-accent-muted;
+    background: $color-surface-3;
   }
 }
 </style>

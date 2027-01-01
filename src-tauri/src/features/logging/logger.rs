@@ -65,20 +65,29 @@ impl Logger {
         Self::log(LogLevel::Debug, message, instance_id);
     }
 
+    /// Like [`Logger::info`], but always prints to the console as well.
     pub fn info_global(message: &str, instance_id: Option<&str>) {
-        Self::console_log(LogLevel::Info, message, instance_id);
+        Self::log_and_print(LogLevel::Info, message, instance_id);
     }
 
+    /// Like [`Logger::warn`], but always prints to the console as well.
     pub fn warn_global(message: &str, instance_id: Option<&str>) {
-        Self::console_log(LogLevel::Warn, message, instance_id);
+        Self::log_and_print(LogLevel::Warn, message, instance_id);
     }
 
+    /// Like [`Logger::error`], but always prints to the console as well.
     pub fn error_global(message: &str, instance_id: Option<&str>) {
-        Self::console_log(LogLevel::Error, message, instance_id);
+        Self::log_and_print(LogLevel::Error, message, instance_id);
     }
 
+    /// Prints to the console only: this is used for details that would bury everything else on the logs page.
     pub fn debug_global(message: &str, instance_id: Option<&str>) {
         Self::console_log(LogLevel::Debug, message, instance_id);
+    }
+
+    fn log_and_print(level: LogLevel, message: &str, instance_id: Option<&str>) {
+        LogManager::emit(LogEvent { instance_id: instance_id.map(str::to_string), ..LogEvent::message(level.clone(), message) });
+        Self::console_log(level, message, instance_id);
     }
 
     /// proc-macro compatibility layer
@@ -105,7 +114,8 @@ impl Logger {
         LogManager::cleanup()
     }
 
-    pub fn export_logs(instance_id: Option<String>) -> Result<(), String> {
+    /// Combines the saved logs of the launcher or a profile into one text file and returns its path.
+    pub fn export_logs(instance_id: Option<String>) -> Result<std::path::PathBuf, String> {
         LogManager::export(instance_id)
     }
 }

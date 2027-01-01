@@ -1,5 +1,5 @@
 use crate::constants::SETTINGS_FILE;
-use crate::system::fs::{launcher_dir, read_str, write_str};
+use crate::system::fs::{launcher_dir, read_str, set_game_directory, write_str};
 use crate::Logger;
 use api_types::settings::CategorizedLauncherSettings;
 use kable_macros::persistent_cache;
@@ -42,6 +42,12 @@ pub async fn save_settings(settings: CategorizedLauncherSettings) -> Result<(), 
 
     write_str(&settings_path, &content, false).await?;
     crate::system::cache::invalidate_no_args("settings", "load_settings").await?;
+
+    if set_game_directory(settings.general.game_directory.as_deref()) {
+        crate::system::cache::invalidate_no_args("official_launcher_profiles", "parse_launcher_profiles").await?;
+        crate::system::cache::invalidate_no_args("kable_profiles", "load_profiles").await?;
+    }
+
     Logger::debug_global(format!("Saved settings to {}", settings_path.display()).as_str(), None);
     Ok(())
 }

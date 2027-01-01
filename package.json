@@ -31,6 +31,7 @@
     "format:api-typegen": "cd api-typegen && cargo fmt && taplo fmt Cargo.toml && cd ..",
     "format:kable-macros": "cd kable-macros && cargo fmt && taplo fmt Cargo.toml && cd ..",
     "generate:image-keys": "node scripts/generate-image-keys.mjs",
+    "generate:sounds": "node scripts/generate-sounds.mjs",
     "generate:wix-images": ".venv\\Scripts\\python.exe scripts/generate-wix-images.py",
     "typegen": "cd api-typegen && cargo run",
     "version": "npm run build && node scripts/bump-version.mjs",

@@ -48,18 +48,7 @@ fn find_builtin_theme(id: &str) -> Option<&'static (&'static str, &'static str, 
 
 /// Validate a custom theme name to prevent path traversal and invalid filenames.
 fn validate_custom_name(name: &str) -> Result<&str, String> {
-    let name = name.trim();
-
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains(':')
-        || name.contains('\0')
-    {
-        return Err("Invalid custom theme name".to_string());
-    }
+    let name = fs::validate_name(name)?;
 
     if name.ends_with(".css") {
         return Err("Provide the theme name without the .css extension".to_string());

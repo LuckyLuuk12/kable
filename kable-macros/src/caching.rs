@@ -2,6 +2,9 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse::Parse, parse::ParseStream, parse_macro_input, Ident, ItemFn, Lit, Token};
 
+/// One day.
+const DEFAULT_TTL_SECS: u64 = 24 * 60 * 60;
+
 /// --------------------------------
 /// Cache macro configuration
 /// --------------------------------
@@ -9,11 +12,12 @@ use syn::{parse::Parse, parse::ParseStream, parse_macro_input, Ident, ItemFn, Li
 struct CacheConfig {
     parent: String,
     ttl_secs: Option<u64>,
+    offline_fallback: bool,
 }
 
 impl Default for CacheConfig {
     fn default() -> Self {
-        Self { parent: "default".to_string(), ttl_secs: Some(86400) }
+        Self { parent: "default".to_string(), ttl_secs: Some(DEFAULT_TTL_SECS), offline_fallback: false }
     }
 }
 
@@ -26,6 +30,17 @@ impl Parse for CacheConfig {
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
+
+            if key == "offline_fallback" {
+                config.offline_fallback = true;
+
+                if !input.is_empty() {
+                    input.parse::<Token![,]>()?;
+                }
+
+                continue;
+            }
+
             input.parse::<Token![=]>()?;
 
             match key.to_string().as_str() {
@@ -86,22 +101,24 @@ impl Parse for CacheConfig {
 /// ## Attributes
 ///
 /// - `parent = "name"`: cache namespace/group
-/// - `ttl_secs = 60`: optional time-to-live in seconds
+/// - `ttl_secs = 60`: time-to-live in seconds, one day by default
+/// - `offline_fallback`: return an expired result when computing a new one fails. Only for data from the network:
+///   for local files this would hide that they are damaged
 ///
 /// ## Example
 ///
-/// ```rust
+/// ```ignore
 /// #[persistent_cache(parent = "versions", ttl_secs = 300)]
-/// async fn get_versions() -> Result<Vec<String>, Error> {
+/// async fn get_versions() -> Result<Vec<String>, String> {
 ///     fetch_versions_from_network().await
 /// }
 /// ```
 ///
 /// ## Notes
 ///
-/// - Function arguments must implement `serde::Serialize`
+/// - Function arguments must be plain names, and implement `serde::Serialize` and `Clone`
 /// - Cache is async-safe and uses per-key locking
-/// - Requires runtime: `kable_cache::__macro_get_or_compute`
+/// - Requires runtime: `crate::system::cache::__macro_get_or_compute`
 pub fn persistent_cache(attr: TokenStream, item: TokenStream) -> TokenStream {
     let input_fn = parse_macro_input!(item as ItemFn);
 
@@ -120,20 +137,14 @@ pub fn persistent_cache(attr: TokenStream, item: TokenStream) -> TokenStream {
         None => quote! { None },
     };
 
-    // Extract argument patterns + identifiers correctly
     let inputs = &sig.inputs;
 
-    let arg_names: Vec<Ident> = inputs
-        .iter()
-        .filter_map(|arg| {
-            if let syn::FnArg::Typed(pat_type) = arg {
-                if let syn::Pat::Ident(pat_ident) = &*pat_type.pat {
-                    return Some(pat_ident.ident.clone());
-                }
-            }
-            None
-        })
-        .collect();
+    let arg_names: Vec<&Ident> = match inputs.iter().map(argument_name).collect::<syn::Result<_>>() {
+        Ok(names) => names,
+        Err(error) => return error.into_compile_error().into(),
+    };
+
+    let offline_fallback = config.offline_fallback;
 
     let expanded = quote! {
         #(#attrs)*
@@ -146,10 +157,45 @@ pub fn persistent_cache(attr: TokenStream, item: TokenStream) -> TokenStream {
                 #parent,
                 ( #fn_name, __cache_args ),
                 #ttl_expr,
+                #offline_fallback,
                 || async move #block
             ).await
         }
     };
 
     TokenStream::from(expanded)
+}
+
+/// Every argument has to be part of the cache key, or different calls would share one result.
+fn argument_name(argument: &syn::FnArg) -> syn::Result<&Ident> {
+    match argument {
+        syn::FnArg::Receiver(receiver) => Err(syn::Error::new_spanned(receiver, "`persistent_cache` does not support methods with `self`")),
+        syn::FnArg::Typed(typed) => match &*typed.pat {
+            syn::Pat::Ident(name) => Ok(&name.ident),
+            pattern => Err(syn::Error::new_spanned(pattern, "`persistent_cache` only supports arguments with a plain name")),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syn::parse_quote;
+
+    #[test]
+    fn rejects_arguments_that_would_be_missing_from_the_key() {
+        let function: ItemFn = parse_quote! { async fn example(&self, mut name: String, (a, b): (u8, u8)) {} };
+        let names: Vec<_> = function.sig.inputs.iter().map(|argument| argument_name(argument).ok().map(ToString::to_string)).collect();
+
+        assert_eq!(names, [None, Some("name".to_string()), None]);
+    }
+
+    #[test]
+    fn parses_attributes() {
+        let config: CacheConfig =
+            syn::parse_str(r#"parent = "versions", offline_fallback, ttl_secs = 5"#).expect("the attributes are valid");
+
+        assert_eq!((config.parent.as_str(), config.ttl_secs, config.offline_fallback), ("versions", Some(5), true));
+        assert!(syn::parse_str::<CacheConfig>("unknown = 1").is_err());
+    }
 }

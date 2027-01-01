@@ -56,7 +56,7 @@ struct SessionProperty {
 
 /// Retrieves the authenticated player's Minecraft profile, skins and capes.
 pub async fn get_player_profile(access_token: &str) -> Result<PlayerProfile, String> {
-    let response = reqwest::Client::new()
+    let response = crate::system::net::http()
         .get(MINECRAFT_PROFILE_URL)
         .bearer_auth(access_token)
         .send()
@@ -71,7 +71,7 @@ pub async fn get_player_profile(access_token: &str) -> Result<PlayerProfile, Str
         .skins
         .into_iter()
         .map(|skin| {
-            let model = skin.variant.as_deref().and_then(SkinModel::from_api_string).unwrap_or_default();
+            let model = skin.variant.as_deref().and_then(|model| model.parse().ok()).unwrap_or_default();
 
             AccountSkin {
                 id: skin.id,
@@ -102,7 +102,7 @@ pub async fn get_player_profile(access_token: &str) -> Result<PlayerProfile, Str
 pub async fn get_current_skin_info(profile_id: &str) -> Result<CurrentSkin, String> {
     let url = format!("{}/{}", MINECRAFT_SESSION_PROFILE_URL.trim_end_matches('/'), profile_id);
 
-    let response = reqwest::Client::new()
+    let response = crate::system::net::http()
         .get(&url)
         .query(&[("unsigned", "false")])
         .send()
@@ -127,14 +127,14 @@ pub async fn get_current_skin_info(profile_id: &str) -> Result<CurrentSkin, Stri
 
     let skin_url = skin["url"].as_str().map(str::to_string);
 
-    let model = skin["metadata"]["model"].as_str().and_then(SkinModel::from_api_string).unwrap_or_default();
+    let model = skin["metadata"]["model"].as_str().and_then(|model| model.parse().ok()).unwrap_or_default();
 
     Ok(CurrentSkin { has_skin: skin_url.is_some(), url: skin_url, model })
 }
 
 /// Downloads skin image bytes from a URL.
 pub async fn download_skin_from_url(url: &str) -> Result<Vec<u8>, String> {
-    let response = reqwest::Client::new()
+    let response = crate::system::net::http()
         .get(url)
         .send()
         .await
@@ -158,7 +158,7 @@ pub async fn upload_skin_to_mojang(access_token: &str, skin_data: &[u8], model: 
 
     let form = Form::new().part("file", skin_part).text("variant", model.to_api_string().to_string());
 
-    reqwest::Client::new()
+    crate::system::net::http()
         .post(MINECRAFT_PROFILE_SKINS_URL)
         .bearer_auth(access_token)
         .multipart(form)
@@ -199,7 +199,7 @@ pub async fn get_active_cape(access_token: &str) -> Result<Option<AccountCape>, 
 pub async fn apply_cape(access_token: &str, cape_id: Option<&str>) -> Result<(), String> {
     let active_url = format!("{}/active", MINECRAFT_PROFILE_CAPES_URL.trim_end_matches('/'));
 
-    let client = reqwest::Client::new();
+    let client = crate::system::net::http();
 
     let response = match cape_id {
         Some(cape_id) => client

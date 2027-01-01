@@ -12,6 +12,12 @@ use kable_macros::persistent_cache;
 #[persistent_cache(parent = "official_launcher_profiles")]
 pub async fn parse_launcher_profiles() -> Result<LauncherProfiles, String> {
     let launcher_profiles = mc_dir()?.join(LAUNCHER_PROFILES_FILE);
+
+    // Without the official launcher, or in another game directory, there is nothing to read.
+    if !launcher_profiles.exists() {
+        return Ok(LauncherProfiles::default());
+    }
+
     let content = read_str(&launcher_profiles).await?;
     // if content is empty return LauncherProfiles::default() and write this default to the file, otherwise parse the content into LauncherProfiles
     if content.trim().is_empty() {

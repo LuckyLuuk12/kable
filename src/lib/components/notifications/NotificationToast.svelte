@@ -6,7 +6,7 @@ Displays a single notification with auto-dismiss, hover-to-persist, and markdown
 @prop {Notification} notification - The notification to display
 -->
 <script lang="ts">
-import { Icon, app } from "#lib";
+import { Icon, app, sanitizeHtml } from "#lib";
 import { type Notification } from "#lib/services/notification.svelte.js";
 import { onMount } from "svelte";
 
@@ -70,9 +70,8 @@ const iconMap = {
   </div>
   <div class="notification-content">
     {#if notification.markdown}
-      <!-- TODO: Add proper escaping -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      {@html notification.message}
+      {@html sanitizeHtml(notification.message)}
     {:else}
       <span>{notification.message}</span>
     {/if}

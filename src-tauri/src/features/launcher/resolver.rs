@@ -4,16 +4,17 @@ use crate::{
         libraries::LibraryResolver,
         log_config::LogConfigResolver,
         natives::NativeResolver,
-        versions::types::{Arg, Arguments, McVersionManifest, Rule, RuleArg, StringOrList},
+        rules::{rules_allow, RuleContext},
+        versions::types::{Arg, Arguments, McVersionManifest, RuleArg, StringOrList},
+    },
+    system::{
+        activity,
+        download::{self, FileDownload},
     },
     Logger,
 };
 use api_types::profiles::{KableProfile, ProfileVersionType};
-use std::{
-    cmp::Ordering,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{path::Path, process::Command};
 
 fn classpath_separator() -> &'static str {
     if cfg!(windows) {
@@ -23,460 +24,149 @@ fn classpath_separator() -> &'static str {
     }
 }
 
-fn current_os_name() -> &'static str {
-    match std::env::consts::OS {
-        "windows" => "windows",
-        "macos" => "osx",
-        "linux" => "linux",
-        other => other,
+/// The `${name}` placeholders of a launch with their values, resolved once.
+struct LaunchVariables(Vec<(&'static str, String)>);
+
+impl LaunchVariables {
+    async fn resolve(
+        profile: &KableProfile,
+        manifest: &McVersionManifest,
+        classpath: &str,
+        log_config_path: Option<&Path>,
+        game_dir: &Path,
+    ) -> Result<Self, String> {
+        let mc_root = crate::system::fs::mc_dir()?;
+        let path = |path: &Path| path.to_string_lossy().into_owned();
+
+        let account =
+            crate::features::accounts::management::get_active_account_for_launch(profile.settings.launch_with_account.clone()).await?;
+
+        let (width, height) = crate::app_handle()?
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .map(|monitor| {
+                let work_area = monitor.work_area();
+
+                (work_area.size.width.saturating_sub(100), work_area.size.height.saturating_sub(100))
+            })
+            .unwrap_or((800, 600));
+
+        let asset_index = manifest.asset_index.as_ref().and_then(|index| index.id.clone()).unwrap_or_default();
+
+        let version_type = profile.version.version_type.clone().unwrap_or(ProfileVersionType::Release).to_string();
+
+        let mut variables = vec![
+            ("${assets_index_name}", asset_index),
+            ("${assets_root}", path(&mc_root.join(crate::constants::ASSETS_DIR))),
+            // The game directory is the isolated Kable runtime, not the user's
+            // original .minecraft directory.
+            ("${game_directory}", path(game_dir)),
+            ("${version_name}", profile.version.id.clone()),
+            ("${version_type}", version_type),
+            ("${launcher_name}", env!("CARGO_PKG_NAME").to_string()),
+            ("${launcher_version}", env!("CARGO_PKG_VERSION").to_string()),
+            ("${natives_directory}", path(&mc_root.join(crate::constants::NATIVES_DIR).join(&profile.version.id))),
+            ("${library_directory}", path(&mc_root.join(crate::constants::LIBRARIES_DIR))),
+            ("${classpath}", classpath.to_string()),
+            ("${classpath_separator}", classpath_separator().to_string()),
+            ("${resolution_width}", width.to_string()),
+            ("${resolution_height}", height.to_string()),
+            ("${quickPlayMultiplayer}", "false".to_string()),
+            ("${quickPlaySingleplayer}", "false".to_string()),
+            ("${quickPlayRealms}", "false".to_string()),
+            ("${quickPlayPath}", String::new()),
+            ("${path}", log_config_path.map(path).unwrap_or_default()),
+        ];
+
+        // Without an account these are replaced with nothing.
+        let (token, name, uuid, xuid, user_type) = account
+            .map(|account| {
+                (
+                    account.access_token,
+                    account.minecraft_profile.name,
+                    account.minecraft_profile.id,
+                    account.remote_id,
+                    account.account_type,
+                )
+            })
+            .unwrap_or_default();
+
+        variables.extend([
+            ("${auth_access_token}", token),
+            ("${auth_player_name}", name),
+            ("${auth_xuid}", xuid),
+            // clientid/clientId is not necessarily the Minecraft UUID. Keep this
+            // mapping until the account model exposes the actual client ID.
+            ("${clientid}", uuid.clone()),
+            ("${clientId}", uuid.clone()),
+            ("${auth_uuid}", uuid),
+            ("${user_type}", user_type),
+        ]);
+
+        Ok(Self(variables))
+    }
+
+    fn replace(&self, value: &str) -> String {
+        self.0.iter().fold(value.to_string(), |result, (name, value)| result.replace(name, value))
     }
 }
 
-fn current_os_arch() -> &'static str {
-    std::env::consts::ARCH
-}
-
-#[derive(Debug, Clone)]
-struct RuleContext {
-    os_name: String,
-    os_arch: String,
-    os_version: Option<String>,
-
-    is_demo_user: bool,
-    has_custom_resolution: bool,
-
-    has_quick_plays_support: bool,
-    is_quick_play_singleplayer: bool,
-    is_quick_play_multiplayer: bool,
-    is_quick_play_realms: bool,
-}
-
-impl Default for RuleContext {
-    fn default() -> Self {
-        Self {
-            os_name: current_os_name().to_string(),
-            os_arch: current_os_arch().to_string(),
-            os_version: current_os_version(),
-
-            is_demo_user: false,
-            has_custom_resolution: false,
-
-            has_quick_plays_support: false,
-            is_quick_play_singleplayer: false,
-            is_quick_play_multiplayer: false,
-            is_quick_play_realms: false,
-        }
-    }
-}
-
-fn current_os_version() -> Option<String> {
-    #[cfg(windows)]
-    {
-        let version = windows_version::OsVersion::current();
-
-        Some(format!("{}.{}.{}", version.major, version.minor, version.build))
-    }
-
-    #[cfg(not(windows))]
-    {
-        None
-    }
-}
-
-fn parse_version(version: &str) -> Vec<u64> {
-    version
-        .split('.')
-        .map(|part| part.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u64>().unwrap_or(0))
-        .collect()
-}
-
-fn compare_versions(left: &str, right: &str) -> Ordering {
-    let left = parse_version(left);
-    let right = parse_version(right);
-
-    let length = left.len().max(right.len());
-
-    for index in 0..length {
-        let left_part = left.get(index).copied().unwrap_or(0);
-        let right_part = right.get(index).copied().unwrap_or(0);
-
-        match left_part.cmp(&right_part) {
-            Ordering::Equal => {}
-            ordering => return ordering,
-        }
-    }
-
-    Ordering::Equal
-}
-
-fn version_at_least(version: &str, minimum: &str) -> bool {
-    compare_versions(version, minimum) != Ordering::Less
-}
-
-fn version_at_most(version: &str, maximum: &str) -> bool {
-    compare_versions(version, maximum) != Ordering::Greater
-}
-
-fn os_rule_matches(os: &crate::integrations::minecraft::versions::types::OsRule, context: &RuleContext) -> bool {
-    if let Some(name) = &os.name {
-        if name != &context.os_name {
-            return false;
-        }
-    }
-
-    if let Some(arch) = &os.arch {
-        if arch != &context.os_arch {
-            return false;
-        }
-    }
-
-    if let Some(version_range) = &os.version_range {
-        let Some(version) = &context.os_version else {
-            return false;
-        };
-
-        if let Some(min) = &version_range.min {
-            if !version_at_least(version, min) {
-                return false;
-            }
-        }
-
-        if let Some(max) = &version_range.max {
-            if !version_at_most(version, max) {
-                return false;
-            }
-        }
-    }
-
-    true
-}
-
-fn feature_matches(features: &std::collections::HashMap<String, bool>, context: &RuleContext) -> bool {
-    for (feature, required) in features {
-        let actual = match feature.as_str() {
-            "is_demo_user" => context.is_demo_user,
-
-            "has_custom_resolution" => context.has_custom_resolution,
-
-            "has_quick_plays_support" => context.has_quick_plays_support,
-
-            "is_quick_play_singleplayer" => context.is_quick_play_singleplayer,
-
-            "is_quick_play_multiplayer" => context.is_quick_play_multiplayer,
-
-            "is_quick_play_realms" => context.is_quick_play_realms,
-
-            _ => false,
-        };
-
-        if actual != *required {
-            return false;
-        }
-    }
-
-    true
-}
-
-fn rule_matches(rule: &Rule, context: &RuleContext) -> bool {
-    if let Some(os) = &rule.os {
-        if !os_rule_matches(os, context) {
-            return false;
-        }
-    }
-
-    if let Some(features) = &rule.features {
-        if !feature_matches(features, context) {
-            return false;
-        }
-    }
-
-    true
-}
-
-fn rules_allow(rules: Option<&Vec<Rule>>, context: &RuleContext) -> bool {
-    let Some(rules) = rules else {
-        return true;
-    };
-
-    let mut allowed = false;
-
-    for rule in rules {
-        if !rule_matches(rule, context) {
-            continue;
-        }
-
-        match rule.action.as_deref() {
-            Some("allow") => {
-                allowed = true;
-            }
-
-            Some("disallow") => {
-                allowed = false;
-            }
-
-            _ => {}
-        }
-    }
-
-    allowed
-}
-
-async fn replace_variables(
-    value: &str,
-    profile: &KableProfile,
-    manifest: &McVersionManifest,
-    classpath: &str,
-    log_config_path: Option<&Path>,
-    game_dir: &Path,
-) -> Result<String, String> {
-    let mc_root = crate::system::fs::mc_dir()?;
-
-    let assets_root = mc_root.join(crate::constants::ASSETS_DIR);
-
-    let natives_root = mc_root.join(crate::constants::NATIVES_DIR).join(&profile.version.id);
-
-    let libraries_root = mc_root.join(crate::constants::LIBRARIES_DIR);
-
-    let active_account =
-        crate::features::accounts::management::get_active_account_for_launch(profile.settings.launch_with_account.clone()).await?;
-
-    let monitor = crate::app_handle()?.primary_monitor().ok().flatten();
-
-    let (width, height) = monitor
-        .map(|monitor| {
-            let work_area = monitor.work_area();
-
-            (work_area.size.width.saturating_sub(100), work_area.size.height.saturating_sub(100))
-        })
-        .unwrap_or((800, 600));
-
-    let asset_index = manifest.asset_index.as_ref().and_then(|index| index.id.as_deref()).unwrap_or("");
-
-    let version_type = profile.version.version_type.clone().unwrap_or(ProfileVersionType::Release).to_string();
-
-    let mut result = value.to_string();
-
-    result = result.replace("${assets_index_name}", asset_index);
-
-    result = result.replace("${assets_root}", &assets_root.to_string_lossy());
-
-    // The game directory is the isolated Kable runtime, not the user's
-    // original .minecraft directory.
-    result = result.replace("${game_directory}", &game_dir.to_string_lossy());
-
-    result = result.replace("${version_name}", &profile.version.id);
-
-    result = result.replace("${version_type}", &version_type);
-
-    result = result.replace("${launcher_name}", env!("CARGO_PKG_NAME"));
-
-    result = result.replace("${launcher_version}", env!("CARGO_PKG_VERSION"));
-
-    result = result.replace("${natives_directory}", &natives_root.to_string_lossy());
-
-    result = result.replace("${library_directory}", &libraries_root.to_string_lossy());
-
-    result = result.replace("${classpath}", classpath);
-
-    result = result.replace("${classpath_separator}", classpath_separator());
-
-    result = result.replace("${resolution_width}", &width.to_string());
-
-    result = result.replace("${resolution_height}", &height.to_string());
-
-    result = result.replace("${quickPlayMultiplayer}", "false");
-    result = result.replace("${quickPlaySingleplayer}", "false");
-    result = result.replace("${quickPlayRealms}", "false");
-    result = result.replace("${quickPlayPath}", "");
-
-    if let Some(log_config_path) = log_config_path {
-        result = result.replace("${path}", &log_config_path.to_string_lossy());
-    } else {
-        result = result.replace("${path}", "");
-    }
-
-    if let Some(account) = active_account {
-        result = result.replace("${auth_access_token}", &account.access_token);
-
-        result = result.replace("${auth_player_name}", &account.minecraft_profile.name);
-
-        result = result.replace("${auth_uuid}", &account.minecraft_profile.id);
-
-        result = result.replace("${auth_xuid}", &account.remote_id);
-
-        /*
-         * clientid/clientId is not necessarily the Minecraft UUID.
-         *
-         * Keep this mapping until the account model exposes the actual
-         * launcher/client ID separately.
-         */
-        result = result.replace("${clientid}", &account.minecraft_profile.id);
-
-        result = result.replace("${clientId}", &account.minecraft_profile.id);
-
-        result = result.replace("${user_type}", &account.account_type);
-    } else {
-        for variable in [
-            "${auth_access_token}",
-            "${auth_player_name}",
-            "${auth_uuid}",
-            "${auth_xuid}",
-            "${clientid}",
-            "${clientId}",
-            "${user_type}",
-        ] {
-            result = result.replace(variable, "");
-        }
-    }
-
-    Ok(result)
-}
-
-async fn resolve_arg(
-    arg: &Arg,
-    profile: &KableProfile,
-    manifest: &McVersionManifest,
-    classpath: &str,
-    context: &RuleContext,
-    log_config_path: Option<&Path>,
-    game_dir: &Path,
-) -> Result<Vec<String>, String> {
-    match arg {
-        Arg::String(value) => Ok(vec![replace_variables(value, profile, manifest, classpath, log_config_path, game_dir).await?]),
-
-        Arg::Rule(RuleArg { rules, value }) => {
-            if !rules_allow(rules.as_ref(), context) {
-                return Ok(Vec::new());
-            }
-
-            let Some(value) = value else {
-                return Ok(Vec::new());
-            };
-
-            match value {
-                StringOrList::Single(value) => {
-                    Ok(vec![replace_variables(value, profile, manifest, classpath, log_config_path, game_dir).await?])
-                }
-
-                StringOrList::List(values) => {
-                    let mut resolved = Vec::with_capacity(values.len());
-
-                    for value in values {
-                        resolved.push(replace_variables(value, profile, manifest, classpath, log_config_path, game_dir).await?);
-                    }
-
-                    Ok(resolved)
-                }
-            }
-        }
-    }
-}
-
-async fn resolve_arguments(
-    args: &[Arg],
-    profile: &KableProfile,
-    manifest: &McVersionManifest,
-    classpath: &str,
-    context: &RuleContext,
-    log_config_path: Option<&Path>,
-    game_dir: &Path,
-) -> Result<Vec<String>, String> {
+fn resolve_arguments(args: &[Arg], context: &RuleContext, variables: &LaunchVariables) -> Vec<String> {
     let mut resolved = Vec::new();
 
     for arg in args {
-        resolved.extend(resolve_arg(arg, profile, manifest, classpath, context, log_config_path, game_dir).await?);
+        match arg {
+            Arg::String(value) => resolved.push(variables.replace(value)),
+
+            Arg::Rule(RuleArg { rules, value }) if rules_allow(rules.as_deref(), context) => match value {
+                Some(StringOrList::Single(value)) => resolved.push(variables.replace(value)),
+                Some(StringOrList::List(values)) => resolved.extend(values.iter().map(|value| variables.replace(value))),
+                None => {}
+            },
+
+            Arg::Rule(_) => {}
+        }
     }
 
-    Ok(resolved)
+    resolved
 }
 
-async fn resolve_jvm_arguments(
-    manifest: &McVersionManifest,
-    profile: &KableProfile,
-    classpath: &str,
-    context: &RuleContext,
-    log_config_path: Option<&Path>,
-    game_dir: &Path,
-) -> Result<Vec<String>, String> {
-    let Some(arguments) = &manifest.arguments else {
-        return Ok(Vec::new());
-    };
-
-    match arguments {
-        Arguments::Structured(arguments) => {
-            let mut args = Vec::new();
-
-            if let Some(jvm) = &arguments.jvm {
-                args.extend(resolve_arguments(jvm, profile, manifest, classpath, context, log_config_path, game_dir).await?);
-            }
-
-            if let Some(default_user_jvm) = &arguments.default_user_jvm {
-                args.extend(resolve_arguments(default_user_jvm, profile, manifest, classpath, context, log_config_path, game_dir).await?);
-            }
-
-            Ok(args)
-        }
-
-        Arguments::Mixed(arguments) => resolve_arguments(arguments, profile, manifest, classpath, context, log_config_path, game_dir).await,
-
-        Arguments::Flat(arguments) => {
-            let mut args = Vec::with_capacity(arguments.len());
-
-            for argument in arguments {
-                args.push(replace_variables(argument, profile, manifest, classpath, log_config_path, game_dir).await?);
-            }
-
-            Ok(args)
-        }
+fn resolve_jvm_arguments(manifest: &McVersionManifest, context: &RuleContext, variables: &LaunchVariables) -> Vec<String> {
+    match &manifest.arguments {
+        Some(Arguments::Structured(arguments)) => [&arguments.jvm, &arguments.default_user_jvm]
+            .into_iter()
+            .flatten()
+            .flat_map(|args| resolve_arguments(args, context, variables))
+            .collect(),
+        Some(Arguments::Mixed(arguments)) => resolve_arguments(arguments, context, variables),
+        Some(Arguments::Flat(arguments)) => arguments.iter().map(|argument| variables.replace(argument)).collect(),
+        None => Vec::new(),
     }
 }
 
-async fn resolve_game_arguments(
-    manifest: &McVersionManifest,
-    profile: &KableProfile,
-    classpath: &str,
-    context: &RuleContext,
-    log_config_path: Option<&Path>,
-    game_dir: &Path,
-) -> Result<Vec<String>, String> {
-    let Some(arguments) = &manifest.arguments else {
-        return Ok(Vec::new());
-    };
-
-    match arguments {
-        Arguments::Structured(arguments) => {
-            let mut args = Vec::new();
-
-            if let Some(game) = &arguments.game {
-                args.extend(resolve_arguments(game, profile, manifest, classpath, context, log_config_path, game_dir).await?);
-            }
-
-            Ok(args)
+fn resolve_game_arguments(manifest: &McVersionManifest, context: &RuleContext, variables: &LaunchVariables) -> Vec<String> {
+    match &manifest.arguments {
+        Some(Arguments::Structured(arguments)) => {
+            arguments.game.as_ref().map(|args| resolve_arguments(args, context, variables)).unwrap_or_default()
         }
-
-        Arguments::Mixed(arguments) => resolve_arguments(arguments, profile, manifest, classpath, context, log_config_path, game_dir).await,
-
-        Arguments::Flat(arguments) => {
-            let mut args = Vec::with_capacity(arguments.len());
-
-            for argument in arguments {
-                args.push(replace_variables(argument, profile, manifest, classpath, log_config_path, game_dir).await?);
-            }
-
-            Ok(args)
-        }
+        Some(Arguments::Mixed(arguments)) => resolve_arguments(arguments, context, variables),
+        Some(Arguments::Flat(arguments)) => arguments.iter().map(|argument| variables.replace(argument)).collect(),
+        None => Vec::new(),
     }
 }
 
-async fn ensure_client_jar(manifest: &McVersionManifest) -> Result<PathBuf, String> {
-    let mc_root = crate::system::fs::mc_dir()?;
+/// The client JAR of a version.
+///
+/// An existing one is always kept: loaders and users may have changed it.
+fn client_jar_download(manifest: &McVersionManifest) -> Result<FileDownload, String> {
+    let path = crate::system::fs::mc_dir()?
+        .join(crate::constants::VERSIONS_DIR)
+        .join(&manifest.id)
+        .join(format!("{}.jar", manifest.id));
 
-    let version_dir = mc_root.join(crate::constants::VERSIONS_DIR).join(&manifest.id);
-
-    let client_jar = version_dir.join(format!("{}.jar", manifest.id));
-
-    if client_jar.is_file() {
-        return Ok(client_jar);
+    if path.is_file() {
+        return Ok(FileDownload { path, keep_existing: true, ..Default::default() });
     }
 
     let Some(download) = manifest.downloads.as_ref().and_then(|downloads| downloads.client.as_ref()) else {
@@ -487,17 +177,7 @@ async fn ensure_client_jar(manifest: &McVersionManifest) -> Result<PathBuf, Stri
         return Err(format!("Minecraft version {} has no client download URL", manifest.id));
     };
 
-    crate::system::fs::create_dir(&version_dir).await?;
-
-    Logger::debug_global(format!("Downloading Minecraft client {} from {}", manifest.id, url).as_str(), None);
-
-    crate::system::net::download_to_file(url, &client_jar).await?;
-
-    if !client_jar.is_file() {
-        return Err(format!("Minecraft client download completed but {} does not exist", client_jar.display()));
-    }
-
-    Ok(client_jar)
+    Ok(FileDownload { keep_existing: true, ..download.file_download(url.clone(), path) })
 }
 
 fn add_client_jar_to_classpath(library_classpath: String, client_jar: &Path) -> String {
@@ -521,42 +201,49 @@ async fn build_command(manifest: &McVersionManifest, profile: &KableProfile, gam
         Some(profile.id.as_str()),
     );
 
-    asset_resolver.ensure_assets(manifest).await?;
+    // Collect everything first, so the downloads run together and their progress
+    // covers the whole launch.
+    let natives = native_resolver.downloads(libraries)?;
+    let log_config = log_config_resolver.download(manifest)?;
+    let client = client_jar_download(manifest)?;
+    let client_jar = client.path.clone();
 
-    library_resolver.ensure_downloaded(libraries).await?;
+    let mut files = asset_resolver.downloads(manifest).await?;
+    files.extend(library_resolver.downloads(libraries)?);
+    files.extend(natives.iter().cloned());
+    files.extend(log_config.iter().cloned());
+    files.push(client);
 
-    let natives_dir = native_resolver.ensure_natives(libraries, &profile.version.id).await?;
+    download::ensure_files(files).await?;
 
-    let log_config_path = log_config_resolver.ensure_config(manifest).await?;
+    activity::phase("Starting Minecraft");
 
-    let client_jar = ensure_client_jar(manifest).await?;
+    let natives_dir = native_resolver.extract(&natives, &profile.version.id).await?;
+
+    let log_config_path = match &log_config {
+        Some(file) => Some(log_config_resolver.generate(&file.path).await?),
+        None => None,
+    };
 
     let library_classpath = library_resolver.resolve_classpath(libraries)?;
 
     let classpath = add_client_jar_to_classpath(library_classpath, &client_jar);
 
-    let java_path = crate::system::java::find_java_executable(
-        crate::features::customization::settings::load_settings().await?.general.java_path.as_ref(),
-    )?;
+    let configured_java = crate::features::customization::settings::load_settings().await?.general.java_path;
+    let required_java = manifest.java_version.as_ref().and_then(|java| u32::try_from(java.major_version).ok());
 
-    let context = RuleContext {
-        os_name: current_os_name().to_string(),
-        os_arch: current_os_arch().to_string(),
-        os_version: current_os_version(),
+    let java_path =
+        tokio::task::spawn_blocking(move || crate::system::java::find_java_executable(configured_java.as_deref(), required_java))
+            .await
+            .map_err(|error| format!("Looking for Java was interrupted: {error}"))??;
 
-        is_demo_user: false,
+    let context = RuleContext::current();
 
-        has_custom_resolution: true,
+    let variables = LaunchVariables::resolve(profile, manifest, &classpath, log_config_path.as_deref(), game_dir).await?;
 
-        has_quick_plays_support: false,
-        is_quick_play_singleplayer: false,
-        is_quick_play_multiplayer: false,
-        is_quick_play_realms: false,
-    };
+    let mut jvm_args = resolve_jvm_arguments(manifest, context, &variables);
 
-    let mut jvm_args = resolve_jvm_arguments(manifest, profile, &classpath, &context, log_config_path.as_deref(), game_dir).await?;
-
-    let game_args = resolve_game_arguments(manifest, profile, &classpath, &context, log_config_path.as_deref(), game_dir).await?;
+    let game_args = resolve_game_arguments(manifest, context, &variables);
 
     /*
      * The classpath is normally supplied by the manifest.
@@ -577,7 +264,7 @@ async fn build_command(manifest: &McVersionManifest, profile: &KableProfile, gam
     if let Some(logging) = &manifest.logging {
         if let Some(client) = &logging.client {
             if let Some(argument) = &client.argument {
-                jvm_args.push(replace_variables(argument, profile, manifest, &classpath, log_config_path.as_deref(), game_dir).await?);
+                jvm_args.push(variables.replace(argument));
             }
         }
     }
@@ -617,8 +304,6 @@ async fn build_command(manifest: &McVersionManifest, profile: &KableProfile, gam
 
     Logger::debug_global(format!("JVM arguments: {:?}", jvm_args).as_str(), Some(profile.id.as_str()));
 
-    Logger::debug_global(format!("Game arguments: {:?}", game_args).as_str(), Some(profile.id.as_str()));
-
     Ok(cmd)
 }
 
@@ -630,7 +315,7 @@ pub async fn resolve(profile: KableProfile, game_dir: &Path) -> Result<Command, 
 
     let raw = crate::system::fs::read_str(manifest_path).await?;
 
-    let manifest = crate::integrations::minecraft::versions::load_version_manifest(raw).await?;
+    let manifest = crate::integrations::minecraft::versions::load_version_manifest(raw)?;
 
     let resolved = crate::integrations::minecraft::manifest::resolve_manifest_chain(manifest).await?;
 

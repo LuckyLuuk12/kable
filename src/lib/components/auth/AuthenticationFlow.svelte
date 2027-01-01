@@ -37,9 +37,7 @@ async function signInWithDeviceCode() {
 
     await writeText(deviceCodeData.user_code);
 
-    const token = await app.authService.pollAuth(deviceCodeData.device_code);
-
-    await app.authService.authenticateAccount(token);
+    await app.authService.completeAuth(deviceCodeData.device_code);
 
     clearAuthenticationState();
   } catch (err) {

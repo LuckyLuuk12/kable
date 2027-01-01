@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod activity;
 pub mod cache;
 pub mod customization;
 pub mod discord;
@@ -13,6 +14,7 @@ pub mod updater;
 pub mod worlds;
 
 pub use accounts::*;
+pub use activity::*;
 pub use cache::*;
 pub use customization::*;
 pub use discord::*;

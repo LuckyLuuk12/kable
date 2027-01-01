@@ -1,4 +1,4 @@
-import { type DeviceCodeResponse, type KableAccount, type MicrosoftToken, api } from "#lib";
+import { type DeviceCodeResponse, type KableAccount, api } from "#lib";
 import { SvelteDate } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
 
@@ -37,24 +37,14 @@ export class AuthService implements Service {
     }
   }
 
-  async pollAuth(deviceCode: string): Promise<MicrosoftToken> {
+  /**
+   * Waits until the user has confirmed the code in their browser and adds their account.
+   */
+  async completeAuth(deviceCode: string): Promise<KableAccount> {
     this.authenticating = true;
 
     try {
-      return await api.pollAuthentication(deviceCode);
-    } catch (error) {
-      console.error("Failed to poll authentication:", error);
-      throw error;
-    } finally {
-      this.authenticating = false;
-    }
-  }
-
-  async authenticateAccount(token: MicrosoftToken): Promise<KableAccount> {
-    this.authenticating = true;
-
-    try {
-      const account = await api.authenticate(token);
+      const account = await api.completeAuthentication(deviceCode);
 
       const existingIndex = this.accounts.findIndex((existing) => existing.local_id === account.local_id);
 
@@ -123,7 +113,7 @@ export class AuthService implements Service {
   }
 
   getAccountStatus(account: KableAccount | null): "online" | "offline" | "expired" {
-    if (!account?.access_token) return "offline";
+    if (!account) return "offline";
 
     if (account.access_token_expires_at) {
       const expiryDate = new SvelteDate(account.access_token_expires_at);

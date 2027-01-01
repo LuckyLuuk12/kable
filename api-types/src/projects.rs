@@ -136,7 +136,7 @@ pub struct Project {
     pub project_type: ProjectType,
     /// The total number of downloads of the project
     #[serde(rename = "downloads")]
-    pub downloads: i32,
+    pub downloads: u32,
     /// The URL of the project's icon
     // #[serde(rename = "icon_url", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     // #[specta(type = specta_serde::Phased<Option<Option<String>>, Option<Option<String>>>)]
@@ -164,7 +164,7 @@ pub struct Project {
     pub versions: Vec<ProjectVersion>,
     /// The total number of users following the project
     #[serde(rename = "follows")]
-    pub follows: i32,
+    pub follows: u32,
     /// The date the project was added to search
     #[serde(rename = "date_created")]
     pub date_created: String,
@@ -298,7 +298,7 @@ pub struct ProjectVersion {
     pub date_published: String,
     /// The number of times this version has been downloaded
     // #[serde(rename = "downloads")]
-    pub downloads: i32,
+    pub downloads: u32,
     /// A link to the changelog for this version. Always null, only kept for legacy compatibility.
     // #[serde(rename = "changelog_url", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     // #[specta(type = specta_serde::Phased<Option<Option<String>>, Option<Option<String>>>)]
@@ -408,7 +408,8 @@ pub struct VersionFile {
     pub primary: bool,
     /// The size of the file in bytes
     #[serde(rename = "size")]
-    pub size: i32,
+    #[specta(type = u32)]
+    pub size: u64,
     /// The type of the additional file, used mainly for adding resource packs to datapacks
     // #[serde(rename = "file_type", default, with = "::serde_with::rust::double_option", skip_serializing_if = "Option::is_none")]
     // #[specta(type = specta_serde::Phased<Option<Option<FileType>>, Option<Option<FileType>>>)]
@@ -452,7 +453,7 @@ pub struct ProfileProjects {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct LikedProject {
     pub project_id: String,
-    pub project_type: String,
+    pub project_type: ProjectType,
 }
 
 /// Result of checking whether the enabled mods of a profile work together.

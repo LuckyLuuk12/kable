@@ -1,0 +1,105 @@
+:root {
+  --color-background: #171a33;
+  --color-surface-0: #171a33;
+  --color-surface-1: #21254a;
+  --color-surface-2: #2e3360;
+  --color-surface-3: #3f4579;
+
+  --color-text: #fbf6ff;
+  --color-text-muted: #cfc8e6;
+  --color-placeholder: #948fb8;
+
+  --color-border: #7d7ab0;
+  --color-border-muted: #3d4070;
+
+  --color-accent: #ff9cb8;
+  --color-accent-hover: #ffb9cd;
+  --color-accent-active: #e67c9c;
+  --color-accent-muted: #ffd3de;
+
+  --color-accent-secondary: #7fd6a8;
+  --color-accent-tertiary: #a9cbff;
+  --color-accent-quaternary: #ffe08a;
+
+  --color-success: #7fd6a8;
+  --color-success-muted: #2c5c49;
+
+  --color-warning: #ffe08a;
+  --color-warning-muted: #6f5f2e;
+
+  --color-error: #ff7085;
+  --color-error-muted: #75324a;
+
+  --color-info: #a9cbff;
+  --color-info-muted: #36507f;
+
+  --color-hover: rgba(255, 211, 222, 0.08);
+  --color-active: rgba(255, 211, 222, 0.15);
+  --color-selected: rgba(127, 214, 168, 0.2);
+  --color-disabled: rgba(255, 211, 222, 0.25);
+
+  --color-overlay: rgba(10, 10, 28, 0.65);
+  --color-backdrop: rgba(10, 10, 28, 0.84);
+
+  --color-highlight: rgba(255, 156, 184, 0.24);
+  --color-focus: #ff9cb8;
+
+  --font-sans: 'Minecraft', 'Courier New', 'Monaco', 'Menlo',
+    'Consolas', monospace;
+
+  --font-mono: 'Minecraft', 'Courier New', 'Monaco', 'Menlo',
+    'Consolas', monospace;
+
+  --font-display: 'Minecraft', 'Impact', 'Arial Black', sans-serif;
+
+  --font-1: 12px;
+  --font-2: 14px;
+  --font-3: 16px;
+  --font-4: 18px;
+  --font-5: 20px;
+  --font-6: 24px;
+  --font-7: 32px;
+
+  --font-scale: 1;
+
+  --font-xs: calc(var(--font-1) * var(--font-scale));
+  --font-sm: calc(var(--font-2) * var(--font-scale));
+  --font-md: calc(var(--font-3) * var(--font-scale));
+  --font-lg: calc(var(--font-4) * var(--font-scale));
+  --font-xl: calc(var(--font-5) * var(--font-scale));
+  --font-2xl: calc(var(--font-6) * var(--font-scale));
+  --font-3xl: calc(var(--font-7) * var(--font-scale));
+
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --font-line-tight: 1.2;
+  --font-line-normal: 1.5;
+  --font-line-relaxed: 1.75;
+
+  --font-tracking-tight: -0.02em;
+  --font-tracking-normal: 0em;
+  --font-tracking-wide: 0.02em;
+}
+
+/* Easter. The moving background is drawn by EventBackground.svelte, this color only shows before that. */
+.content {
+  background-color: var(--color-background);
+}
+
+.window .titlebar {
+  border-bottom: 2px solid;
+  border-image: linear-gradient(90deg, #ffb3c7, #ffe08a, #a5e8c8, #a9cbff, #d9b8ff, #ffb3c7) 1;
+}
+
+.app-layout .sidebar {
+  background: linear-gradient(180deg, var(--color-surface-1), var(--color-background));
+}
+
+.app-layout .nav-item.active,
+.app-layout .nav-item:hover {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}

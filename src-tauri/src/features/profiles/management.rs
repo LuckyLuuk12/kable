@@ -161,7 +161,10 @@ pub async fn record_launch(profile: &KableProfile) -> Result<KableProfile, Strin
     .await
 }
 
-pub async fn add_play_time(profile: KableProfile, duration_ms: u32) -> Result<KableProfile, String> {
+pub async fn add_play_time(profile: KableProfile, duration_ms: u64) -> Result<KableProfile, String> {
+    // Hours may have passed since the launch, in which another Kable process can have changed the file.
+    invalidate_no_args("kable_profiles", "load_profiles").await?;
+
     modify_current_profile(&profile.id, |current_profile| {
         current_profile.metadata.total_time_played_ms = current_profile.metadata.total_time_played_ms.saturating_add(duration_ms);
     })

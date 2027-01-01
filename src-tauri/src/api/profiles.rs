@@ -1,5 +1,6 @@
 use crate::features::profiles::{create, import, loader_version, management, shortcut};
 use crate::integrations::loaders;
+use crate::system::activity;
 use api_types::profiles::CreateProfileRequest;
 use api_types::{
     profiles::{KableProfile, ProfileVersion, Versions},
@@ -77,7 +78,7 @@ pub async fn export_profile(profile: KableProfile, destination: String) -> Resul
 #[tauri::command]
 #[specta::specta]
 pub async fn create_profile(request: CreateProfileRequest) -> Result<KableProfile, String> {
-    create::create_profile(request).await
+    activity::run("Creating profile", create::create_profile(request)).await
 }
 // We should make a create_profile() function that wraps all ways of creating a profile so:
 // - from version_data (this data should include the version id and loader)
@@ -86,7 +87,7 @@ pub async fn create_profile(request: CreateProfileRequest) -> Result<KableProfil
 // - from 1 (or more) mrpack's
 // - from any combination of the above, where the user can choose which data to take from each source (e.g. version data from version_data, mods from mrpack, etc.)
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn create_desktop_shortcut(profile: KableProfile) -> Result<String, String> {
     shortcut::create_desktop_shortcut(&profile)

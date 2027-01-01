@@ -1,24 +1,25 @@
-/// # Minecraft Runtime Storage Model
-///
-/// Each Kable profile receives an isolated runtime directory used as
-/// Minecraft's `gameDir`. Kable-managed projects are symlinked into this
-/// directory, while shared Minecraft installation data is symlinked by default.
-///
-/// Runtime-owned settings and configuration are seeded from `.minecraft`
-/// only when missing. Existing runtime data is preserved between launches.
-///
-/// Project directories (`mods/`, `resourcepacks/`, and `shaderpacks/`) are
-/// composed per profile. Enabled Kable-managed projects take precedence over
-/// global projects with the same filename.
-///
-/// The symlink manager owns creation, persistence, and reconciliation of
-/// runtime symlinks.
+//! # Minecraft Runtime Storage Model
+//!
+//! Each Kable profile receives an isolated runtime directory used as
+//! Minecraft's `gameDir`. Kable-managed projects are symlinked into this
+//! directory, while shared Minecraft installation data is symlinked by default.
+//!
+//! Runtime-owned settings and configuration are seeded from `.minecraft`
+//! only when missing. Existing runtime data is preserved between launches.
+//!
+//! Project directories (`mods/`, `resourcepacks/`, and `shaderpacks/`) are
+//! composed per profile. Enabled Kable-managed projects take precedence over
+//! global projects with the same filename.
+//!
+//! The symlink manager owns creation, persistence, and reconciliation of
+//! runtime symlinks.
 use crate::constants::{MODS_DIR, RESOURCEPACKS_DIR, SHADERPACKS_DIR};
 use crate::features::advanced::symlink;
+use crate::features::projects::management::InstalledProjectMetadata;
 use crate::system::fs;
 use crate::Logger;
 use api_types::profiles::KableProfile;
-use api_types::projects::{KableProject, ProjectType};
+use api_types::projects::ProjectType;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
@@ -83,12 +84,10 @@ async fn collect_desired_symlinks(profile: &KableProfile, game_dir: &Path) -> Re
 
     // The returned map is the authoritative project set for this profile.
     // Mods are never inherited from the global .minecraft/mods directory.
-    let projects = crate::features::projects::management::list_profile_projects(profile.clone(), true, false).await?;
+    let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
+    let projects = crate::features::projects::management::list_profile_project_files(&current_profile, true).await?;
 
-    Logger::debug_global(
-        &format!("Profile {} enabled mods: {:?}", profile.id, profile.settings.by_project_type(ProjectType::Mod, true)),
-        None,
-    );
+    Logger::debug_global(&format!("Profile {} enabled mods: {:?}", profile.id, profile.settings.projects(ProjectType::Mod).enabled), None);
 
     collect_project_type(ProjectType::Mod, MODS_DIR, game_dir, &projects, &mut desired, false).await?;
 
@@ -109,11 +108,11 @@ fn validate_desired_destinations(desired: &[(PathBuf, PathBuf)]) -> Result<(), S
     let mut destinations: HashMap<String, &Path> = HashMap::new();
 
     for (source, destination) in desired {
-        if same_path(source, destination) {
+        if fs::same_path(source, destination) {
             continue;
         }
 
-        let key = path_key(destination);
+        let key = fs::path_key(destination);
 
         if let Some(previous_source) = destinations.insert(key, source) {
             return Err(format!(
@@ -150,7 +149,7 @@ async fn collect_shared_data(game_dir: &Path, desired: &mut Vec<(PathBuf, PathBu
         let source = entry;
         let destination = game_dir.join(&filename);
 
-        if same_path(&source, &destination) {
+        if fs::same_path(&source, &destination) {
             continue;
         }
 
@@ -277,7 +276,7 @@ async fn collect_project_type(
     project_type: ProjectType,
     directory: &str,
     game_dir: &Path,
-    projects: &HashMap<ProjectType, Vec<KableProject>>,
+    projects: &HashMap<ProjectType, Vec<InstalledProjectMetadata>>,
     desired: &mut Vec<(PathBuf, PathBuf)>,
     include_global_projects: bool,
 ) -> Result<(), String> {
@@ -307,7 +306,7 @@ async fn collect_project_type(
                 return Err(format!("Duplicate enabled {:?} project filename in profile: {}", project_type, project.filename));
             }
             Logger::debug_global(&format!("[runtime] Checking {:?} project filename={:?}", project_type, project.filename), None);
-            let source = project_path(project, project_type).await?;
+            let source = project_path(project, project_type)?;
             Logger::debug_global(
                 &format!("[runtime] Project source: {} (exists={}, is_file={})", source.display(), source.exists(), source.is_file()),
                 None,
@@ -390,7 +389,7 @@ async fn collect_global_projects(
     Ok(())
 }
 
-async fn project_path(project: &KableProject, project_type: ProjectType) -> Result<PathBuf, String> {
+fn project_path(project: &InstalledProjectMetadata, project_type: ProjectType) -> Result<PathBuf, String> {
     let projects_directory = fs::projects_dir()?;
 
     let directory = match project_type {
@@ -414,25 +413,6 @@ async fn destination_exists(path: &Path) -> Result<bool, String> {
     }
 }
 
-fn same_path(left: &Path, right: &Path) -> bool {
-    path_key(left) == path_key(right)
-}
-
-fn path_key(path: &Path) -> String {
-    let normalized = normalize_path(path);
-    let value = normalized.to_string_lossy().to_string();
-
-    #[cfg(windows)]
-    {
-        value.to_lowercase()
-    }
-
-    #[cfg(not(windows))]
-    {
-        value
-    }
-}
-
 fn filename_key(filename: &str) -> String {
     #[cfg(windows)]
     {
@@ -443,22 +423,6 @@ fn filename_key(filename: &str) -> String {
     {
         filename.to_string()
     }
-}
-
-fn normalize_path(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other.as_os_str()),
-        }
-    }
-
-    normalized
 }
 
 /// Explicitly reset a profile runtime. Normal preparation never calls this.

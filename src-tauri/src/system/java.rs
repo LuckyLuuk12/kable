@@ -1,202 +1,181 @@
-/// ! I have no clue how to do this on Linux and MacOS (and Windows actually as well but it works...), so if you know how to do this, please contribute!
+//! Finds installed Java versions.
+//!
+//! Detection on Linux and macOS is based on the usual locations and was not tested there; contributions are welcome.
+
 use crate::features::logging::Logger;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Attempts to find a working Java executable, either from the provided path or common install locations.
-pub fn find_java_executable(java_path: Option<&String>) -> Result<String, String> {
-    if let Some(path) = java_path {
-        let trimmed = path.trim();
-        if !trimmed.is_empty() {
-            if std::path::Path::new(trimmed).exists() {
-                return Ok(trimmed.to_string());
-            }
-            Logger::warn_global(&format!("Specified Java path does not exist: '{}'. Attempting auto-detection.", trimmed), None);
+/// The executable without a console window.
+const JAVA_EXECUTABLE: &str = if cfg!(windows) { "javaw.exe" } else { "java" };
+
+/// A Java executable and its major version, which is 0 when unknown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Installation {
+    executable: PathBuf,
+    major: u32,
+}
+
+/// Finds a Java executable: the given one if it exists, otherwise an installed one.
+///
+/// `required_major` is the version Minecraft asks for. This checks files and may run
+/// Java, so call it on a blocking thread.
+pub fn find_java_executable(java_path: Option<&str>, required_major: Option<u32>) -> Result<String, String> {
+    if let Some(path) = java_path.map(str::trim).filter(|path| !path.is_empty()) {
+        if Path::new(path).exists() {
+            return Ok(path.to_string());
         }
+        Logger::warn_global(&format!("Specified Java path does not exist: '{path}'. Attempting auto-detection."), None);
     }
 
-    // Platform-specific detection
-    #[cfg(target_os = "windows")]
-    {
-        #[allow(clippy::needless_return)]
-        return find_java_windows();
+    let installations = find_installations();
+    let chosen = choose(&installations, required_major).ok_or_else(|| {
+        let version = required_major.map_or_else(|| "Java".to_string(), |major| format!("Java {major}"));
+        format!("Java not found. Please install {version} or specify the Java path in settings.")
+    })?;
+
+    if let Some(required) = required_major.filter(|required| *required != chosen.major) {
+        Logger::warn_global(
+            &format!("Minecraft asks for Java {required}, which was not found. Using Java {} instead.", chosen.major),
+            None,
+        );
     }
+
+    Ok(chosen.executable.to_string_lossy().into_owned())
+}
+
+/// Prefers the required version, then the closest newer one. Otherwise the first, which is the user's default.
+fn choose(installations: &[Installation], required_major: Option<u32>) -> Option<&Installation> {
+    required_major
+        .and_then(|required| {
+            installations.iter().filter(|installation| installation.major >= required).min_by_key(|installation| installation.major)
+        })
+        .or_else(|| installations.first())
+}
+
+/// All installations: the one on the `PATH` first, then the others from new to old.
+fn find_installations() -> Vec<Installation> {
+    let on_path = std::env::var_os("PATH")
+        .and_then(|path| {
+            std::env::split_paths(&path)
+                // Oracle's stub starts another process, whose output and exit code would be lost.
+                .filter(|folder| !folder.ends_with(Path::new("Oracle").join("Java").join("javapath")))
+                .map(|folder| folder.join(JAVA_EXECUTABLE))
+                .find(|executable| executable.is_file())
+        })
+        // On Linux and macOS this is usually a link into the real installation.
+        .map(|executable| if cfg!(windows) { executable } else { executable.canonicalize().unwrap_or(executable) });
+
+    let mut others: Vec<Installation> = java_homes().iter().filter_map(|home| inspect(home.join("bin").join(JAVA_EXECUTABLE))).collect();
+
+    others.sort_by_key(|installation| std::cmp::Reverse(installation.major));
+
+    on_path.and_then(inspect).into_iter().chain(others).collect()
+}
+
+/// Folders that may contain a Java installation.
+fn java_homes() -> Vec<PathBuf> {
+    #[cfg(target_os = "windows")]
+    let (roots, suffix) = (
+        [
+            "C:\\Program Files\\Java",
+            "C:\\Program Files\\Eclipse Adoptium",
+            "C:\\Program Files\\Microsoft",
+            "C:\\Program Files\\Zulu",
+            "C:\\Program Files (x86)\\Java",
+        ],
+        "",
+    );
 
     #[cfg(target_os = "macos")]
-    {
-        #[allow(clippy::needless_return)]
-        return find_java_macos();
-    }
+    let (roots, suffix) = (["/Library/Java/JavaVirtualMachines"], "Contents/Home");
 
-    #[cfg(target_os = "linux")]
-    {
-        #[allow(clippy::needless_return)]
-        return find_java_linux();
-    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let (roots, suffix) = (["/usr/lib/jvm", "/usr/java"], "");
+
+    let installed = roots.iter().flat_map(|root| subfolders(Path::new(root))).map(|home| home.join(suffix));
+
+    // The official launcher's own: runtime/<component>/<platform>/<component>.
+    let bundled = launcher_runtime_folders().into_iter().flat_map(|root| subfolders(&root)).flat_map(|component| subfolders(&component));
+    let bundled = bundled.flat_map(|platform| subfolders(&platform)).map(|home| {
+        if cfg!(target_os = "macos") {
+            home.join("jre.bundle/Contents/Home")
+        } else {
+            home
+        }
+    });
+
+    bundled.chain(installed).collect()
 }
 
-#[cfg(target_os = "windows")]
-fn find_java_windows() -> Result<String, String> {
-    use std::os::windows::process::CommandExt;
-    // Try PowerShell Get-Command first (checks PATH)
-    if let Ok(output) = Command::new("powershell")
-        .args(["-NoProfile", "-Command", "(Get-Command javaw.exe -ErrorAction SilentlyContinue).Source"])
-        .creation_flags(0x08000000)
-        .output()
-    {
-        if output.status.success() {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            if let Some(path) = stdout.lines().next() {
-                let path = path.trim();
-                // Skip Oracle javapath stub launcher
-                if !path.is_empty() && std::path::Path::new(path).exists() && !path.contains("Common Files\\Oracle\\Java\\javapath") {
-                    Logger::info(&format!("Found javaw.exe via PowerShell: {}", path), None);
-                    return Ok(path.to_string());
-                }
-            }
+fn launcher_runtime_folders() -> Vec<PathBuf> {
+    let mut folders: Vec<PathBuf> = crate::system::fs::mc_dir().map(|root| root.join("runtime")).into_iter().collect();
+
+    if cfg!(windows) {
+        folders.push("C:\\Program Files (x86)\\Minecraft Launcher\\runtime".into());
+        folders.push("C:\\Program Files\\Minecraft Launcher\\runtime".into());
+
+        // The Microsoft Store version.
+        if let Some(local) = dirs::data_local_dir() {
+            folders.push(local.join("Packages/Microsoft.4297127D64EC6_8wekyb3d8bbwe/LocalCache/Local/runtime"));
         }
     }
 
-    // Try Minecraft Launcher's bundled runtimes
-    if let Some(path) = find_minecraft_launcher_java_windows() {
-        Logger::info(&format!("Found javaw.exe in Minecraft Launcher runtime: {}", path.display()), None);
-        return Ok(path.to_string_lossy().to_string());
-    }
-
-    // Scan common Windows installation directories
-    let java_root_dirs = vec![
-        "C:\\Program Files\\Java",
-        "C:\\Program Files\\Eclipse Adoptium",
-        "C:\\Program Files\\Microsoft",
-        "C:\\Program Files\\Zulu",
-        "C:\\Program Files (x86)\\Java",
-    ];
-
-    let mut found_javas: Vec<(PathBuf, u32)> = Vec::new();
-
-    for root in java_root_dirs {
-        if let Ok(entries) = std::fs::read_dir(root) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    let javaw_path = path.join("bin").join("javaw.exe");
-                    if javaw_path.exists() {
-                        if let Ok(output) = Command::new(&javaw_path).arg("-version").output() {
-                            if output.status.success() {
-                                let version_info = String::from_utf8_lossy(&output.stderr);
-                                let version = extract_java_version(&version_info);
-                                found_javas.push((javaw_path, version));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if !found_javas.is_empty() {
-        found_javas.sort_by_key(|b| std::cmp::Reverse(b.1));
-        let chosen = &found_javas[0].0;
-        return Ok(chosen.to_string_lossy().to_string());
-    }
-
-    Err("Java not found. Please install Java 17+ or specify the Java path in settings.".to_string())
+    folders
 }
 
-#[cfg(target_os = "windows")]
-fn find_minecraft_launcher_java_windows() -> Option<PathBuf> {
-    let runtime_roots = ["C:\\Program Files (x86)\\Minecraft Launcher\\runtime", "C:\\Program Files\\Minecraft Launcher\\runtime"];
+fn subfolders(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
 
-    let mut found_javas: Vec<(PathBuf, u32)> = Vec::new();
-
-    for runtime_root in runtime_roots {
-        if let Ok(runtime_variants) = std::fs::read_dir(runtime_root) {
-            for runtime_variant in runtime_variants.flatten() {
-                let runtime_variant_path = runtime_variant.path();
-                if !runtime_variant_path.is_dir() {
-                    continue;
-                }
-
-                if let Ok(platform_dirs) = std::fs::read_dir(&runtime_variant_path) {
-                    for platform_dir in platform_dirs.flatten() {
-                        let platform_path = platform_dir.path();
-                        if !platform_path.is_dir() {
-                            continue;
-                        }
-
-                        if let Ok(runtime_dirs) = std::fs::read_dir(&platform_path) {
-                            for runtime_dir in runtime_dirs.flatten() {
-                                let javaw_path = runtime_dir.path().join("bin").join("javaw.exe");
-                                if let Some(version) = probe_windows_java_version(&javaw_path) {
-                                    found_javas.push((javaw_path, version));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if found_javas.is_empty() {
-        None
-    } else {
-        found_javas.sort_by_key(|b| std::cmp::Reverse(b.1));
-        Some(found_javas[0].0.clone())
-    }
+    entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect()
 }
 
-#[cfg(target_os = "windows")]
-fn probe_windows_java_version(javaw_path: &std::path::Path) -> Option<u32> {
-    if !javaw_path.exists() {
+/// Determines the version of an executable, or `None` when it doesn't work.
+fn inspect(executable: PathBuf) -> Option<Installation> {
+    if !executable.is_file() {
         return None;
     }
 
-    if let Ok(output) = Command::new(javaw_path).arg("-version").output() {
-        if output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let version_info = if stderr.trim().is_empty() { stdout } else { stderr };
-            return Some(extract_java_version(&version_info));
-        }
-    }
+    // Almost every installation states its version in a file, which is much faster than running it.
+    let release = executable.parent().and_then(Path::parent).map(|home| home.join("release"));
+    let stated = release.and_then(|release| std::fs::read_to_string(release).ok()).and_then(|release| release_version(&release));
 
-    None
+    let major = match stated {
+        Some(major) => major,
+        None => run_version(&executable)?,
+    };
+
+    Some(Installation { executable, major })
 }
 
-#[cfg(target_os = "macos")]
-fn find_java_macos() -> Result<String, String> {
-    if let Ok(output) = Command::new("/usr/libexec/java_home").output() {
-        if output.status.success() {
-            let java_home = String::from_utf8_lossy(&output.stdout);
-            let java_path = std::path::Path::new(java_home.trim()).join("bin").join("java");
-            if java_path.exists() {
-                return Ok(java_path.to_string_lossy().to_string());
-            }
-        }
-    }
+/// Reads `JAVA_VERSION="21.0.3"` from an installation's `release` file.
+fn release_version(release: &str) -> Option<u32> {
+    let version = release.lines().find_map(|line| line.trim().strip_prefix("JAVA_VERSION="))?;
 
-    Err("Java not found on macOS".to_string())
+    Some(extract_java_version(&format!("version {version}"))).filter(|major| *major > 0)
 }
 
-#[cfg(target_os = "linux")]
-fn find_java_linux() -> Result<String, String> {
-    if let Ok(output) = Command::new("which").arg("java").output() {
-        if output.status.success() {
-            let path = String::from_utf8_lossy(&output.stdout);
-            let path = path.trim();
-            if !path.is_empty() && std::path::Path::new(path).exists() {
-                return Ok(path.to_string());
-            }
-        }
+fn run_version(executable: &Path) -> Option<u32> {
+    let mut command = Command::new(executable);
+    command.arg("-version");
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW
+        command.creation_flags(0x0800_0000);
     }
 
-    Err("Java not found on Linux".to_string())
+    let output = command.output().ok().filter(|output| output.status.success())?;
+
+    Some(extract_java_version(&format!("{}{}", String::from_utf8_lossy(&output.stderr), String::from_utf8_lossy(&output.stdout))))
 }
 
 fn extract_java_version(version_str: &str) -> u32 {
     use regex::Regex;
-    let re = Regex::new(r#"version "(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:_(\d+))?"#).unwrap();
+    let re = Regex::new(r#"version "(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:_(\d+))?"#).expect("the pattern is valid");
     if let Some(cap) = re.captures(version_str) {
         if let Some(major) = cap.get(1) {
             if let Ok(num) = major.as_str().parse::<u32>() {
@@ -213,12 +192,40 @@ fn extract_java_version(version_str: &str) -> u32 {
 }
 
 pub fn auto_detect_java() -> Result<String, String> {
-    find_java_executable(None)
+    find_java_executable(None, None)
 }
 
 /// Returns the maximum RAM available on the system in megabytes.
-pub async fn get_max_ram() -> Result<u32, String> {
-    let total_memory = sysinfo::System::new_all().total_memory();
+pub fn get_max_ram() -> Result<u32, String> {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let total_memory = system.total_memory();
 
     u32::try_from(total_memory / (1024 * 1024)).map_err(|e| format!("Failed to get max RAM: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chooses_the_required_version() {
+        let installations: Vec<Installation> =
+            [17, 25, 21, 8].map(|major| Installation { executable: format!("java{major}").into(), major }).into();
+        let major = |required| choose(&installations, required).map(|installation| installation.major);
+
+        assert_eq!(major(Some(21)), Some(21));
+        assert_eq!(major(Some(16)), Some(17));
+        assert_eq!(major(Some(26)), Some(17), "falls back to the default");
+        assert_eq!(major(None), Some(17));
+        assert_eq!(choose(&[], Some(21)), None);
+    }
+
+    #[test]
+    fn reads_versions() {
+        assert_eq!(release_version("IMPLEMENTOR=\"Eclipse\"\nJAVA_VERSION=\"21.0.3\"\n"), Some(21));
+        assert_eq!(release_version("JAVA_VERSION=\"1.8.0_392\""), Some(8));
+        assert_eq!(release_version("IMPLEMENTOR=\"Eclipse\""), None);
+        assert_eq!(extract_java_version("openjdk version \"25\" 2025-09-16"), 25);
+    }
 }

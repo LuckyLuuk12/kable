@@ -24,19 +24,11 @@ impl DiscordClient {
     }
 
     pub fn set_activity(&mut self, activity: Activity) -> Result<(), String> {
-        let client = self.ensure_connected()?;
-
-        client.set_activity(activity).map_err(|e| format!("Failed to set Discord activity: {e}"))?;
-
-        Ok(())
+        self.send(|client| client.set_activity(activity)).map_err(|e| format!("Failed to set Discord activity: {e}"))
     }
 
     pub fn clear_activity(&mut self) -> Result<(), String> {
-        let client = self.ensure_connected()?;
-
-        client.clear_activity().map_err(|e| format!("Failed to clear Discord activity: {e}"))?;
-
-        Ok(())
+        self.send(DiscordIpc::clear_activity).map_err(|e| format!("Failed to clear Discord activity: {e}"))
     }
 
     pub fn disconnect(&mut self) -> Result<(), String> {
@@ -47,11 +39,15 @@ impl DiscordClient {
         Ok(())
     }
 
-    fn ensure_connected(&mut self) -> Result<&mut DiscordIpcClient, String> {
-        if self.client.is_none() {
-            self.connect()?;
-        }
+    /// Connects if needed. A failed connection is dropped, so that the next call connects again after Discord restarted.
+    fn send<E: std::fmt::Display>(&mut self, action: impl FnOnce(&mut DiscordIpcClient) -> Result<(), E>) -> Result<(), String> {
+        self.connect()?;
 
-        Ok(self.client.as_mut().unwrap())
+        let mut client = self.client.take().ok_or_else(|| "Discord is not connected".to_string())?;
+
+        action(&mut client).map_err(|error| error.to_string())?;
+        self.client = Some(client);
+
+        Ok(())
     }
 }

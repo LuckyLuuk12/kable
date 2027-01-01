@@ -1,0 +1,21 @@
+{
+  "name": "april-fools",
+  "version": "1.0.0",
+  "author": "Kable",
+  "sounds": {
+    "click": "click.mp3",
+    "hover": "hover.mp3",
+    "success": "success.mp3",
+    "error": "error.mp3",
+    "notification": "notification.mp3",
+    "launch": "launch.mp3",
+    "hiss": "hiss.mp3",
+    "explosion": "explosion.mp3",
+    "achievement": "achievement.mp3"
+  },
+  "music": {
+    "menu": [
+      "music/going-nowhere.mp3"
+    ]
+  }
+}

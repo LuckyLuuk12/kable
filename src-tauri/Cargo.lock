@@ -3097,6 +3097,7 @@ dependencies = [
  "libc",
  "md-5",
  "minecraft-msa-auth",
+ "minisign-verify",
  "modrinth-api",
  "moka",
  "mslnk",

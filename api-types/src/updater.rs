@@ -14,7 +14,6 @@ pub struct GitHubRelease {
     pub name: String,
     pub prerelease: bool,
     pub draft: bool,
-    #[allow(dead_code)]
     #[serde(default)]
     pub body: String,
 }

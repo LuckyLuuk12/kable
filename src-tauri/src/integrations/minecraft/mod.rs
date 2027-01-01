@@ -5,6 +5,7 @@ pub mod log_config;
 pub mod manifest;
 pub mod natives;
 pub mod profiles;
+pub mod rules;
 pub mod saves;
 pub mod skins;
 pub mod versions;

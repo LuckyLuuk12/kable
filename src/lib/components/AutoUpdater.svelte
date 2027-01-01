@@ -10,7 +10,7 @@ Displays update information including version numbers and allows users to instal
 ```
 -->
 <script lang="ts">
-import { app, clickSound, error, log, successSound } from "#lib";
+import { app, clickSound, error, log, sanitizeHtml, successSound } from "#lib";
 // import { settings } from "#lib/stores";
 import { marked } from "marked";
 import { onMount } from "svelte";
@@ -45,10 +45,12 @@ async function handleCheckForUpdates() {
     updateInfo = await app.updaterService.check(checkNightly);
 
     if (updateInfo?.body) {
-      releaseNotesHtml = await marked.parse(updateInfo.body, {
-        breaks: true,
-        gfm: true,
-      });
+      releaseNotesHtml = sanitizeHtml(
+        await marked.parse(updateInfo.body, {
+          breaks: true,
+          gfm: true,
+        }),
+      );
     }
   } catch (e) {
     errorMessage = `Failed to check for updates: ${e}`;
@@ -121,7 +123,7 @@ async function handleInstallDownloaded() {
           <div class="update-notes">
             <p><strong>Release Notes:</strong></p>
             <div class="notes-content markdown-content">
-              <!-- TODO: Add proper escaping -->
+              <!-- Sanitized when it is parsed. -->
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
               {@html releaseNotesHtml}
             </div>

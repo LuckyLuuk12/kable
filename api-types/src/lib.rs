@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod auth;
 pub mod discord;
 pub mod icons;

@@ -102,7 +102,7 @@ fn parse_world_border(data: &[api_types::worlds::NbtEntry]) -> Option<WorldBorde
         warning_blocks: nbt::i32(border, "WarningBlocks"),
         warning_time: nbt::i32(border, "WarningTime"),
         lerp_target: nbt::f64(border, "SizeLerpTarget"),
-        lerp_time: nbt::long(data, "SizeLerpTime"),
+        lerp_time: nbt::long(border, "SizeLerpTime"),
     })
 }
 

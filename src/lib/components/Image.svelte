@@ -171,7 +171,8 @@ function handleImgLoad() {
 $: if (imgElement && resolvedSrc) {
   // Small delay to allow browser to process the src change
   setTimeout(() => {
-    if (imgElement.complete && imgElement.naturalHeight !== 0) {
+    // The image may be gone by now.
+    if (imgElement?.complete && imgElement.naturalHeight !== 0) {
       if (!isVisible) {
         isVisible = true;
         log(`[Image] Image became visible for: ${key}, src: ${resolvedSrc}`);

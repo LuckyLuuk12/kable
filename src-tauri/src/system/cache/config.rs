@@ -17,5 +17,9 @@ where
 }
 
 pub fn cache_root() -> Result<&'static Path, String> {
+    // Tests have no startup code.
+    #[cfg(test)]
+    CACHE_ROOT.get_or_init(|| crate::system::fs::cache_dir().expect("tests have a cache folder"));
+
     CACHE_ROOT.get().map(|p| p.as_path()).ok_or("Cache root not initialized".to_string())
 }

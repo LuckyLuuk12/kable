@@ -25,7 +25,7 @@ pub fn is_tracked(pid: u32) -> bool {
     }
 }
 
-pub async fn kill_process(process_id: u32) -> Result<(), String> {
+pub fn kill_process(process_id: u32) -> Result<(), String> {
     if !is_tracked(process_id) {
         return Err(format!("Process {} is not tracked", process_id));
     }
@@ -70,6 +70,7 @@ pub fn is_process_alive(pid: u32) -> bool {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
         const STILL_ACTIVE: u32 = 259;
+        // SAFETY: the handle is checked for null, only used here and closed once. `code` outlives the call that writes it.
         unsafe {
             let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if handle.is_null() {
@@ -83,6 +84,7 @@ pub fn is_process_alive(pid: u32) -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        // SAFETY: signal 0 only checks whether the process exists and no memory is shared.
         unsafe { libc::kill(pid as i32, 0) == 0 }
     }
 }
@@ -92,6 +94,7 @@ pub fn get_process_exit_code(pid: u32) -> Option<i32> {
     {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        // SAFETY: the handle is checked for null, only used here and closed once. `code` outlives the call that writes it.
         unsafe {
             let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if handle.is_null() {
@@ -122,6 +125,7 @@ pub fn hide_console_window() {
             fn ShowWindow(hwnd: *mut std::ffi::c_void, n_cmd_show: i32) -> i32;
         }
         const SW_HIDE: i32 = 0;
+        // SAFETY: both declarations match the Windows API, and the window handle is checked for null.
         unsafe {
             let console_window = GetConsoleWindow();
             if !console_window.is_null() {

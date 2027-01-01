@@ -85,36 +85,21 @@
   --font-tracking-wide: 0.02em;
 }
 
+/* Halloween. The moving background is drawn by EventBackground.svelte, this color only shows before that. */
 .content {
-  background-color: #0b0a0a;
-  background-image:
-    radial-gradient(circle at 15% 20%,
-      rgba(255, 101, 0, 0.12) 0 1px,
-      transparent 2px),
-    radial-gradient(circle at 78% 32%,
-      rgba(184, 50, 50, 0.12) 0 1px,
-      transparent 2px),
-    radial-gradient(circle at 42% 72%,
-      rgba(52, 125, 50, 0.09) 0 1.5px,
-      transparent 2.5px),
-    radial-gradient(circle at 88% 84%,
-      rgba(255, 140, 0, 0.10) 0 1px,
-      transparent 2px),
-    radial-gradient(ellipse at 85% 5%,
-      rgba(115, 25, 15, 0.20) 0%,
-      transparent 48%),
-    linear-gradient(135deg,
-      #0b0a0a 0%,
-      #140e0e 50%,
-      #0b0a0a 100%);
+  background-color: var(--color-background);
+}
 
-  background-size:
-    180px 180px,
-    240px 240px,
-    210px 210px,
-    280px 280px,
-    100% 100%,
-    100% 100%;
+.window .titlebar {
+  border-bottom: 2px solid;
+  border-image: linear-gradient(90deg, #ff6500, #5d2a72, #347d32, #5d2a72, #ff6500) 1;
+}
 
-  background-attachment: fixed;
+.app-layout .sidebar {
+  background: linear-gradient(180deg, var(--color-surface-1), var(--color-background));
+}
+
+.app-layout .nav-item.active,
+.app-layout .nav-item:hover {
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }

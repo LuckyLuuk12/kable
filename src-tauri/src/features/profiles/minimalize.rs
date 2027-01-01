@@ -6,8 +6,9 @@ use std::{
 use api_types::{profiles::KableProfile, projects::ProjectType};
 
 use crate::{
-    constants::{MODS_DIR, RESOURCEPACKS_DIR, RUNTIME_DIR_NAME, SHADERPACKS_DIR},
-    features::projects::management::InstalledProjectMetadata,
+    constants::{KABLE_PROFILES_FILE, MODS_DIR, RESOURCEPACKS_DIR, RUNTIME_DIR_NAME, SHADERPACKS_DIR},
+    features::{profiles::kable_profile::parse_kable_profiles, projects::management::InstalledProjectMetadata},
+    integrations::minecraft::profiles::parse_launcher_profiles,
     system::fs as kable_fs,
     Logger,
 };
@@ -33,9 +34,20 @@ pub struct CleanupReport {
 pub async fn cleanup_orphaned_resources() -> Result<CleanupReport, String> {
     Logger::debug_global("[minimalize] Starting orphaned resource cleanup", None);
 
-    let profiles = crate::features::profiles::management::list_profiles(true).await?;
+    // Without the file everything would look orphaned, for example when it was moved or is being restored.
+    if !kable_fs::launcher_dir()?.join(KABLE_PROFILES_FILE).is_file() {
+        Logger::debug_global("[minimalize] Skipping cleanup: there is no profiles file", None);
+        return Ok(CleanupReport::default());
+    }
 
-    let profile_ids = collect_profile_ids(&profiles);
+    // Only local files are read, because startup waits for this. Official profiles that
+    // were not imported yet reference no projects.
+    let profiles = parse_kable_profiles().await?;
+    let official_profiles = parse_launcher_profiles().await?;
+
+    let mut profile_ids = collect_profile_ids(&profiles);
+    profile_ids.extend(official_profiles.profiles.into_keys());
+
     let referenced_projects = collect_project_references(&profiles);
 
     let mut report =
@@ -93,9 +105,9 @@ fn collect_project_references(profiles: &[KableProfile]) -> HashMap<ProjectType,
                 continue;
             };
 
-            for enabled in [true, false] {
-                filenames.extend(profile.settings.by_project_type(project_type, enabled));
-            }
+            let projects = profile.settings.projects(project_type);
+            filenames.extend(projects.enabled);
+            filenames.extend(projects.disabled);
         }
     }
 
@@ -265,5 +277,39 @@ async fn is_real_directory(path: &Path) -> Result<bool, String> {
         Ok(metadata) => Ok(metadata.is_dir() && !metadata.file_type().is_symlink()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("[minimalize] Failed to inspect directory {}: {}", path.display(), error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_unreferenced_projects_are_removed() {
+        let folder = tempfile::tempdir().expect("a temporary folder can be created");
+
+        for name in ["used", "unused"] {
+            let metadata = InstalledProjectMetadata {
+                project_id: name.to_string(),
+                project_type: ProjectType::Mod,
+                version_id: "1".to_string(),
+                filename: format!("{name}.jar"),
+            };
+
+            std::fs::write(folder.path().join(format!("{name}.jar")), "jar").expect("files can be written");
+            std::fs::write(folder.path().join(format!("{name}.json")), serde_json::to_vec(&metadata).expect("it is valid"))
+                .expect("files can be written");
+        }
+
+        std::fs::write(folder.path().join("own.jar"), "jar").expect("files can be written");
+        std::fs::write(folder.path().join("broken.json"), "{").expect("files can be written");
+
+        let removed = cleanup_project_directory(folder.path(), &HashSet::from(["used.jar".to_string()])).await;
+        let mut left: Vec<_> =
+            std::fs::read_dir(folder.path()).expect("the folder exists").flatten().map(|entry| entry.file_name()).collect();
+        left.sort();
+
+        assert_eq!(removed, Ok((1, 1)));
+        assert_eq!(left, ["broken.json", "own.jar", "used.jar", "used.json"]);
     }
 }

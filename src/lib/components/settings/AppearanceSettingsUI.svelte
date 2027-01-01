@@ -83,7 +83,7 @@ async function loadIconTemplates() {
 }
 
 async function selectTheme(themeId: string) {
-  if (app.customizationService.isEventActive()) {
+  if (app.customizationService.activeEventTheme) {
     setStatus("Cannot change CSS theme while an event theme is active");
     return;
   }
@@ -716,7 +716,7 @@ async function selectSoundpack(packName: string) {
         <div class="setting-item">
           <div class="setting-info">
             <label for="music-enabled">Background Music</label>
-            <p class="setting-description">Enable or disable background music.</p>
+            <p class="setting-description">Enable or disable background music. It pauses while Kable is not in focus.</p>
           </div>
 
           <div class="setting-control">
@@ -803,9 +803,18 @@ async function selectSoundpack(packName: string) {
                 value={sound.selected_soundpack ?? "default"}
                 onchange={(event) => void selectSoundpack((event.currentTarget as HTMLSelectElement).value)}
               >
-                {#each customization.availableSoundpacks as pack (pack.name)}
-                  <option value={pack.name}>{pack.displayName}</option>
-                {/each}
+                <optgroup label="Built-in Soundpacks">
+                  {#each customization.availableSoundpacks.filter((pack) => pack.type === "builtin") as pack (pack.name)}
+                    <option value={pack.name}>{pack.displayName}</option>
+                  {/each}
+                </optgroup>
+                {#if customization.availableSoundpacks.some((pack) => pack.type === "custom")}
+                  <optgroup label="Custom Soundpacks">
+                    {#each customization.availableSoundpacks.filter((pack) => pack.type === "custom") as pack (pack.name)}
+                      <option value={pack.name}>{pack.displayName}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
               </select>
             </div>
           </div>

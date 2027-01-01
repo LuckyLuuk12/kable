@@ -329,8 +329,14 @@ impl SymlinkManager {
         let scanned = self.scan().await?;
 
         for link in scanned {
-            if !self.symlinks.iter().any(|existing| existing.id == link.id) {
-                self.symlinks.push(link);
+            match self.symlinks.iter_mut().find(|existing| existing.id == link.id) {
+                // The user's own link is on disk, so it is active.
+                Some(existing) if !existing.from_launcher => {
+                    existing.enabled = true;
+                    existing.is_temporary = false;
+                }
+                Some(_) => {}
+                None => self.symlinks.push(link),
             }
         }
 
@@ -338,7 +344,8 @@ impl SymlinkManager {
         // paths. Do not resolve them as directory destinations again.
         let configured_links = self.symlinks.clone();
 
-        for link in &configured_links {
+        // Links Kable did not create belong to the user: never recreate or remove them.
+        for link in configured_links.iter().filter(|link| link.from_launcher) {
             if link.enabled {
                 match Self::is_correct_symlink(link).await {
                     Ok(true) => {}
@@ -382,7 +389,8 @@ impl SymlinkManager {
         let path = minecraft_dir.join(crate::constants::ALLOWED_SYMLINKS_FILE);
 
         let required_line = crate::constants::ALLOW_SYMLINKS_REGEX;
-        let mut contents = fs::read_str(&path).await.unwrap_or_default();
+        // An unreadable file must not be replaced: it may hold the user's own rules.
+        let mut contents = if fs::exists(&path).await? { fs::read_str(&path).await? } else { String::new() };
 
         if contents.lines().any(|line| line == required_line) {
             return Ok(());
@@ -410,7 +418,7 @@ impl SymlinkManager {
             return Err("Symlink already exists".to_string());
         }
 
-        if self.symlinks.iter().any(|existing| same_path(&existing.destination, &link.destination)) {
+        if self.symlinks.iter().any(|existing| fs::same_path(&existing.destination, &link.destination)) {
             return Err(format!("A custom symlink already uses destination {}", link.destination.display()));
         }
 
@@ -461,7 +469,7 @@ impl SymlinkManager {
 
         // Keep the resolved destination for toggles and updates that do not
         // change it. Only resolve a destination when the user changes it.
-        if same_path(&new.destination, &old_link.destination) {
+        if fs::same_path(&new.destination, &old_link.destination) {
             new.destination = old_link.destination.clone();
         } else {
             new.destination = Self::resolve_destination(&new.source, &new.destination).await?;
@@ -470,7 +478,12 @@ impl SymlinkManager {
         new.is_temporary = false;
         new.from_launcher = true;
 
-        if self.symlinks.iter().enumerate().any(|(i, existing)| i != index && same_path(&existing.destination, &new.destination)) {
+        if self
+            .symlinks
+            .iter()
+            .enumerate()
+            .any(|(i, existing)| i != index && fs::same_path(&existing.destination, &new.destination))
+        {
             return Err(format!("A custom symlink already uses destination {}", new.destination.display()));
         }
 
@@ -479,11 +492,12 @@ impl SymlinkManager {
                 return Err(format!("Source path does not exist: {}", new.source.display()));
             }
 
-            if same_path(&new.source, &new.destination) {
+            if fs::same_path(&new.source, &new.destination) {
                 return Err("Source and destination must be different paths".to_string());
             }
 
-            if !same_path(&old_link.destination, &new.destination) && Self::path_exists_without_following_symlinks(&new.destination).await?
+            if !fs::same_path(&old_link.destination, &new.destination)
+                && Self::path_exists_without_following_symlinks(&new.destination).await?
             {
                 return Err(format!("Destination path already exists: {}", new.destination.display()));
             }
@@ -534,17 +548,12 @@ impl SymlinkManager {
         let mut failures = Vec::new();
 
         // Runtime links persist across launches and are not cleaned up here.
-        for link in &mut self.symlinks {
-            if link.enabled {
-                match Self::delete_if_exists(link).await {
-                    Ok(()) => link.enabled = false,
-                    Err(error) => failures.push(error),
-                }
+        // Links Kable did not create belong to the user and are left alone.
+        // `enabled` keeps what the user chose, so that the links are restored at the next start.
+        for link in self.symlinks.iter().filter(|link| link.enabled && link.from_launcher) {
+            if let Err(error) = Self::delete_if_exists(link).await {
+                failures.push(error);
             }
-        }
-
-        if let Err(error) = self.save().await {
-            failures.push(error);
         }
 
         if failures.is_empty() {
@@ -554,11 +563,21 @@ impl SymlinkManager {
         }
     }
 
+    /// Finds links in `.minecraft` that Kable does not know yet.
     async fn scan(&self) -> Result<Vec<Symlink>, String> {
         let minecraft_dir = fs::mc_dir()?;
+        let known = self.symlinks.iter().map(|link| link.id.clone()).collect();
+
+        // This walks through all of `.minecraft`, which can take seconds.
+        tokio::task::spawn_blocking(move || Self::scan_directory(&minecraft_dir, known))
+            .await
+            .map_err(|error| format!("Looking for symlinks was interrupted: {error}"))
+    }
+
+    fn scan_directory(minecraft_dir: &Path, mut known: HashSet<String>) -> Vec<Symlink> {
         let mut discovered = Vec::new();
 
-        for entry in walkdir::WalkDir::new(&minecraft_dir)
+        for entry in walkdir::WalkDir::new(minecraft_dir)
             .follow_links(false)
             .into_iter()
             .filter_entry(|entry| {
@@ -566,7 +585,7 @@ impl SymlinkManager {
                     return true;
                 }
 
-                let relative = match entry.path().strip_prefix(&minecraft_dir) {
+                let relative = match entry.path().strip_prefix(minecraft_dir) {
                     Ok(relative) => relative,
                     Err(_) => return false,
                 };
@@ -603,16 +622,14 @@ impl SymlinkManager {
             let destination = destination.to_path_buf();
             let id = Self::symlink_id(&source, &destination);
 
-            if self.symlinks.iter().any(|existing| existing.id == id) || discovered.iter().any(|existing: &Symlink| existing.id == id) {
+            if !known.insert(id.clone()) {
                 continue;
             }
 
-            let mut link = Symlink::new(source, destination, true, false, false);
-            link.id = id;
-            discovered.push(link);
+            discovered.push(Symlink { id, source, destination, is_temporary: false, enabled: true, from_launcher: false });
         }
 
-        Ok(discovered)
+        discovered
     }
 
     fn symlink_id(source: &Path, destination: &Path) -> String {
@@ -624,11 +641,7 @@ impl SymlinkManager {
     // ---------------------------------------------------------------------
 
     fn runtime_config_path(profile_id: &str) -> Result<PathBuf, String> {
-        if profile_id.is_empty() || profile_id == "." || profile_id == ".." || profile_id.contains('/') || profile_id.contains('\\') {
-            return Err("Invalid profile ID for runtime symlink registry".to_string());
-        }
-
-        Ok(fs::kable_dir()?.join(RUNTIME_LINKS_DIRECTORY).join(format!("{profile_id}.json")))
+        Ok(fs::kable_dir()?.join(RUNTIME_LINKS_DIRECTORY).join(format!("{}.json", fs::validate_name(profile_id)?)))
     }
 
     async fn load_runtime_symlinks(&mut self, profile_id: &str) -> Result<Vec<Symlink>, String> {
@@ -661,32 +674,10 @@ impl SymlinkManager {
     async fn save_runtime_symlinks(&mut self, profile_id: &str, links: &[Symlink]) -> Result<(), String> {
         let path = Self::runtime_config_path(profile_id)?;
 
-        let parent = path.parent().ok_or_else(|| format!("Runtime symlink registry has no parent directory: {}", path.display()))?;
-
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|error| format!("Failed to create runtime symlink registry directory {}: {}", parent.display(), error))?;
-
         let contents =
             serde_json::to_string_pretty(links).map_err(|error| format!("Failed to serialize runtime symlink registry: {}", error))?;
 
-        let temporary_path = path.with_extension("json.tmp");
-
-        tokio::fs::write(&temporary_path, contents.as_bytes())
-            .await
-            .map_err(|error| format!("Failed to write runtime symlink registry {}: {}", temporary_path.display(), error))?;
-
-        // Replace the old registry only after the temporary file is ready.
-        // Windows rename generally cannot replace an existing file.
-        if tokio::fs::metadata(&path).await.is_ok() {
-            tokio::fs::remove_file(&path)
-                .await
-                .map_err(|error| format!("Failed to replace runtime symlink registry {}: {}", path.display(), error))?;
-        }
-
-        if let Err(error) = tokio::fs::rename(&temporary_path, &path).await {
-            return Err(format!("Failed to finalize runtime symlink registry {}: {}", path.display(), error));
-        }
+        fs::write_str(&path, &contents, false).await?;
 
         self.runtime_symlinks.insert(profile_id.to_string(), links.to_vec());
 
@@ -697,7 +688,7 @@ impl SymlinkManager {
         // Resolve directory destinations before identity and collision checks.
         let destination = Self::resolve_destination(&source, &destination).await?;
 
-        if same_path(&source, &destination) {
+        if fs::same_path(&source, &destination) {
             return Err("Source and destination must be different paths".to_string());
         }
 
@@ -708,13 +699,13 @@ impl SymlinkManager {
         let mut links = self.load_runtime_symlinks(profile_id).await?;
         let link = Symlink::new(source, destination, true, true, true);
 
-        if let Some(existing) = links.iter().find(|existing| same_path(&existing.destination, &link.destination)).cloned() {
-            if same_path(&existing.source, &link.source) && Self::is_correct_symlink(&link).await? {
+        if let Some(existing) = links.iter().find(|existing| fs::same_path(&existing.destination, &link.destination)).cloned() {
+            if fs::same_path(&existing.source, &link.source) && Self::is_correct_symlink(&link).await? {
                 return Ok(existing);
             }
 
             Self::delete_if_exists(&existing).await?;
-            links.retain(|existing| !same_path(&existing.destination, &link.destination));
+            links.retain(|existing| !fs::same_path(&existing.destination, &link.destination));
         } else if Self::path_exists_without_following_symlinks(&link.destination).await? {
             if Self::is_correct_symlink(&link).await? {
                 links.push(link.clone());
@@ -763,12 +754,12 @@ impl SymlinkManager {
                 }
             };
 
-            if same_path(&source, &destination) {
+            if fs::same_path(&source, &destination) {
                 failures.push(format!("Runtime symlink source and destination are identical: {}", source.display()));
                 continue;
             }
 
-            let destination_key = path_key(&destination);
+            let destination_key = fs::path_key(&destination);
 
             if !desired_destinations.insert(destination_key) {
                 failures.push(format!("Duplicate runtime symlink destination: {}", destination.display()));
@@ -783,7 +774,7 @@ impl SymlinkManager {
         let mut retained_links = Vec::new();
 
         for existing in links.drain(..) {
-            if desired_destinations.contains(&path_key(&existing.destination)) {
+            if desired_destinations.contains(&fs::path_key(&existing.destination)) {
                 retained_links.push(existing);
                 continue;
             }
@@ -805,12 +796,12 @@ impl SymlinkManager {
                 continue;
             }
 
-            let existing_index = links.iter().position(|existing| same_path(&existing.destination, &desired_link.destination));
+            let existing_index = links.iter().position(|existing| fs::same_path(&existing.destination, &desired_link.destination));
 
             if let Some(index) = existing_index {
                 let existing = links[index].clone();
 
-                if same_path(&existing.source, &desired_link.source) && Self::is_correct_symlink(&desired_link).await? {
+                if fs::same_path(&existing.source, &desired_link.source) && Self::is_correct_symlink(&desired_link).await? {
                     continue;
                 }
 
@@ -901,7 +892,7 @@ impl SymlinkManager {
             return Err("Cannot create a disabled symlink".to_string());
         }
 
-        if same_path(&link.source, &link.destination) {
+        if fs::same_path(&link.source, &link.destination) {
             return Err("Source and destination must be different paths".to_string());
         }
 
@@ -1021,32 +1012,16 @@ impl SymlinkManager {
 
         let resolved_target = Self::normalize_symlink_target(&link.destination, &target);
 
-        Ok(same_path(&resolved_target, &link.source))
+        Ok(fs::same_path(&resolved_target, &link.source))
     }
 
     fn normalize_symlink_target(destination: &Path, target: &Path) -> PathBuf {
         if target.is_absolute() {
-            Self::normalize_path(target)
+            fs::normalize_path(target)
         } else {
             let parent = destination.parent().unwrap_or_else(|| Path::new(""));
-            Self::normalize_path(&parent.join(target))
+            fs::normalize_path(&parent.join(target))
         }
-    }
-
-    fn normalize_path(path: &Path) -> PathBuf {
-        let mut normalized = PathBuf::new();
-
-        for component in path.components() {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    normalized.pop();
-                }
-                other => normalized.push(other.as_os_str()),
-            }
-        }
-
-        normalized
     }
 }
 
@@ -1134,33 +1109,16 @@ pub async fn cleanup_profile(profile_id: &str) -> Result<(), String> {
 // Launcher lifecycle
 // -------------------------------------------------------------------------
 
-/// Disable persistent custom symlinks and persist their disabled state.
+/// Creates the enabled custom symlinks that are missing, which [`cleanup`] removed when Kable was closed.
+pub async fn restore() -> Result<(), String> {
+    // Loading the links restores them.
+    manager().await.map(|_| ())
+}
+
+/// Removes custom symlinks from disk until the next start. They stay enabled.
 ///
 /// Runtime symlinks are intentionally left in place because their registry
 /// is reconciled on the next launch.
 pub async fn cleanup() -> Result<(), String> {
     manager().await?.cleanup().await
-}
-
-// -------------------------------------------------------------------------
-// Path helpers
-// -------------------------------------------------------------------------
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    path_key(left) == path_key(right)
-}
-
-fn path_key(path: &Path) -> String {
-    let normalized = SymlinkManager::normalize_path(path);
-    let value = normalized.to_string_lossy().to_string();
-
-    #[cfg(windows)]
-    {
-        value.to_lowercase()
-    }
-
-    #[cfg(not(windows))]
-    {
-        value
-    }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 import { app, error, Icon, type CacheEntryInfo } from "#lib";
+import { formatBytes } from "#lib/utils/format.js";
 import { onMount } from "svelte";
 
 let searchQuery = $state("");
@@ -64,22 +65,6 @@ onMount(() => {
     }
   };
 });
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-
-  const units = ["KB", "MB", "GB", "TB", "PB"];
-  let size = bytes / 1024;
-  let unit = 0;
-
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit++;
-  }
-
-  return `${size.toFixed(2)} ${units[unit]}`;
-}
 
 function toggleNamespace(namespace: string): void {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity

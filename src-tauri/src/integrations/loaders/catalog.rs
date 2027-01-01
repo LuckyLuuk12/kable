@@ -1,5 +1,5 @@
 use crate::constants::{FABRIC_META_URL, FORGE_MAVEN_METADATA_URL, MINECRAFT_VERSION_MANIFEST_URL, NEOFORGE_VERSION_URL, QUILT_META_URL};
-use crate::system::cache::invalidate_group;
+use crate::system::{cache::invalidate_group, download};
 use crate::Logger;
 use api_types::profiles::{LoaderKind, ProfileVersion, Versions};
 use futures::stream::FuturesUnordered;
@@ -25,7 +25,7 @@ fn loader_manifest_url(loader: LoaderKind) -> Result<String, String> {
 }
 
 /// Return /v2/versions/game routes for supporting loaders
-/// ```
+/// ```json
 /// [
 ///  {
 ///    "version": "26.2-rc-2",
@@ -56,17 +56,15 @@ pub async fn get_versions() -> Result<Versions, String> {
     ];
     let mut futures = FuturesUnordered::new();
     for loader in loaders {
-        futures.push(get_versions_of(loader));
+        futures.push(async move { (loader, get_versions_of(loader).await) });
     }
 
     let mut all_versions = Vec::new();
 
-    while let Some(result) = futures.next().await {
+    while let Some((loader, result)) = futures.next().await {
         match result {
             Ok(v) => all_versions.extend(v.0),
-            Err(_) => {
-                // log / ignore
-            }
+            Err(error) => Logger::warn_global(&format!("Could not load the {loader} versions: {error}"), None),
         }
     }
 
@@ -103,14 +101,9 @@ pub async fn get_version_data(loader: LoaderKind, version_id: String, include_un
 
 /// Obviously we also want to know the vanilla versions, example:
 /// `{"latest": {"release": "26.1.2", "snapshot": "26.2-rc-2"}, "versions": [{"id": "26.2-rc-2", "type": "snapshot", "url": "https://piston-meta.mojang.com/v1/packages/9c01b04a6ffd22f6ef4c1dfa8fab9850648fb9dd/26.2-rc-2.json", "time": "2026-06-12T11:41:39+00:00", "releaseTime": "2026-06-12T11:32:28+00:00"}`
-#[persistent_cache(parent = "loader-versions", ttl_secs = 604800)] // cache for 1 week
+#[persistent_cache(parent = "loader-versions", ttl_secs = 604800, offline_fallback)] // cache for 1 week
 async fn get_vanilla_versions() -> Result<Versions, String> {
-    let manifest = reqwest::get(MINECRAFT_VERSION_MANIFEST_URL)
-        .await
-        .map_err(|e| e.to_string())?
-        .json::<Value>()
-        .await
-        .map_err(|e| e.to_string())?;
+    let manifest = fetch_json(MINECRAFT_VERSION_MANIFEST_URL).await?;
     // Parse the json:
     let mut versions = Vec::new();
     if let Some(versions_arr) = manifest.get("versions").and_then(|v| v.as_array()) {
@@ -141,101 +134,100 @@ async fn get_vanilla_versions() -> Result<Versions, String> {
             });
         }
     }
+
+    non_empty(LoaderKind::Vanilla, versions)
+}
+
+/// Requests a URL that returns JSON. Errors are never cached, so a failed request is repeated next time.
+async fn fetch_json(url: &str) -> Result<Value, String> {
+    download::get(url).await?.json().await.map_err(|error| format!("Invalid response from {url}: {error}"))
+}
+
+/// Rejects an empty list, which would be cached just like a real one.
+fn non_empty(loader: LoaderKind, versions: Vec<ProfileVersion>) -> Result<Versions, String> {
+    if versions.is_empty() {
+        return Err(format!("The list of {loader} versions is empty"));
+    }
+
     Ok(Versions(versions))
 }
 
 /// Fabric & Quilt use what they call their "meta api" which provides various routes to get the info we need
-#[persistent_cache(parent = "loader-versions", ttl_secs = 604800)] // cache for 1 week
+///
+/// Every loader version works with every supported Minecraft version, so the list of each is enough:
+/// asking per Minecraft version returns the same loader versions every time.
+#[persistent_cache(parent = "loader-versions", ttl_secs = 604800, offline_fallback)] // cache for 1 week
 async fn get_meta_versions(loader: LoaderKind) -> Result<Versions, String> {
-    let game_response = reqwest::get(game_manifest_url(loader)?).await.map_err(|e| e.to_string())?;
-    // for all supported minecraft versions fetch the supported loader versions and merge them into one manifest with all info:
-    let game_manifest: Value = game_response.json().await.map_err(|e| e.to_string())?;
-    let mut versions = Vec::new();
+    let (games_url, loaders_url) = (game_manifest_url(loader)?, loader_manifest_url(loader)?);
+    let (games, loaders) = tokio::try_join!(fetch_json(&games_url), fetch_json(&loaders_url))?;
 
-    // loop over objects in game_manifest, these are not in json by a key but just as array with objects with version field:
-    if let Some(game_versions) = game_manifest.as_array() {
-        for game_version in game_versions {
-            let mc_version = game_version.get("version").and_then(|v| v.as_str());
-            if let Some(mc_version) = mc_version {
-                versions.extend(fetch_meta_loader_versions(loader, mc_version).await?);
-            }
-        }
-    }
+    let games = games.as_array().into_iter().flatten().filter_map(|game| game.get("version").and_then(Value::as_str));
+    let loaders = loaders.as_array().map(Vec::as_slice).unwrap_or_default();
 
-    Ok(Versions(versions))
+    let versions = games.flat_map(|game| loaders.iter().filter_map(move |data| meta_version(loader, data, game))).collect();
+
+    non_empty(loader, versions)
 }
 
 /// All versions of a loader with a "meta api" for one Minecraft version.
 async fn fetch_meta_loader_versions(loader: LoaderKind, mc_version: &str) -> Result<Vec<ProfileVersion>, String> {
-    let response = reqwest::get(format!("{}/{}", loader_manifest_url(loader)?, mc_version)).await.map_err(|e| e.to_string())?;
+    let manifest = fetch_json(&format!("{}/{}", loader_manifest_url(loader)?, mc_version)).await?;
+    let entries = manifest.as_array().into_iter().flatten().filter_map(|entry| entry.get("loader"));
 
-    // All manifest don't exactly match the ProfileVersion struct so we do some custom parsing here
-    let manifest: Value = response.json().await.map_err(|e| e.to_string())?;
-    let mut versions = Vec::new();
+    Ok(entries.filter_map(|data| meta_version(loader, data, mc_version)).collect())
+}
 
-    if let Some(loader_entries) = manifest.as_array() {
-        for entry in loader_entries {
-            let Some(loader_data) = entry.get("loader") else {
-                continue;
-            };
+/// The manifests don't exactly match the ProfileVersion struct so we do some custom parsing here
+fn meta_version(loader: LoaderKind, loader_data: &Value, mc_version: &str) -> Option<ProfileVersion> {
+    let loader_ver = loader_data.get("version")?.as_str()?;
+    let stable = loader_data.get("stable").and_then(|v| v.as_bool()).unwrap_or(false);
 
-            let Some(loader_ver) = loader_data.get("version").and_then(|v| v.as_str()) else {
-                continue;
-            };
-
-            let stable = loader_data.get("stable").and_then(|v| v.as_bool()).unwrap_or(false);
-
-            versions.push(ProfileVersion {
-                id: format!(
-                    "{}-loader-{}-{}",
-                    match loader {
-                        LoaderKind::Fabric => "fabric",
-                        LoaderKind::IrisFabric => "iris-fabric",
-                        LoaderKind::Quilt => "quilt",
-                        _ => "unknown",
-                    },
-                    loader_ver,
-                    mc_version
-                ),
-                display_name: format!(
-                    "{} {} for Minecraft {}",
-                    match loader {
-                        LoaderKind::Fabric => "Fabric",
-                        LoaderKind::IrisFabric => "Iris Fabric",
-                        LoaderKind::Quilt => "Quilt",
-                        _ => "Unknown",
-                    },
-                    loader_ver,
-                    mc_version
-                ),
-                loader,
-                minecraft_version: Some(mc_version.to_string()),
-                loader_version: Some(loader_ver.to_string()),
-                version_type: None,
-                stable: Some(stable),
-                release_time: None,
-                updated_time: None,
-                url: None,
-                sha1: if loader == LoaderKind::Quilt {
-                    loader_data.get("hashes").and_then(|h| h.get("sha1")).and_then(|s| s.as_str()).map(|s| s.to_string())
-                } else {
-                    None
-                },
-                compliance_level: None,
-                recommended: None,
-            });
-        }
-    }
-
-    Ok(versions)
+    Some(ProfileVersion {
+        id: format!(
+            "{}-loader-{}-{}",
+            match loader {
+                LoaderKind::Fabric => "fabric",
+                LoaderKind::IrisFabric => "iris-fabric",
+                LoaderKind::Quilt => "quilt",
+                _ => "unknown",
+            },
+            loader_ver,
+            mc_version
+        ),
+        display_name: format!(
+            "{} {} for Minecraft {}",
+            match loader {
+                LoaderKind::Fabric => "Fabric",
+                LoaderKind::IrisFabric => "Iris Fabric",
+                LoaderKind::Quilt => "Quilt",
+                _ => "Unknown",
+            },
+            loader_ver,
+            mc_version
+        ),
+        loader,
+        minecraft_version: Some(mc_version.to_string()),
+        loader_version: Some(loader_ver.to_string()),
+        version_type: None,
+        stable: Some(stable),
+        release_time: None,
+        updated_time: None,
+        url: None,
+        sha1: if loader == LoaderKind::Quilt {
+            loader_data.get("hashes").and_then(|h| h.get("sha1")).and_then(|s| s.as_str()).map(|s| s.to_string())
+        } else {
+            None
+        },
+        compliance_level: None,
+        recommended: None,
+    })
 }
 
 /// here, https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json, forge has a
 /// json object, with key being minecraft versions and then for each key a list of forge versiosn formatted as
 /// mcversion-forgeversion, e.g. 1.19.2-43.2.0, we want to parse this into a list of ProfileVersion with loader = Forge and minecraft_version and loader_version set accordingly, display name can be like "Forge 43.2.0 for Minecraft 1.19.2"
 async fn fetch_forge_versions() -> Result<Versions, String> {
-    let response = reqwest::get(loader_manifest_url(LoaderKind::Forge)?).await.map_err(|e| e.to_string())?;
-    let manifest: Value = response.json().await.map_err(|e| e.to_string())?;
+    let manifest = fetch_json(&loader_manifest_url(LoaderKind::Forge)?).await?;
 
     // The top level maps Minecraft versions directly to their Forge artifact versions,
     // e.g. {"1.16.5": ["1.16.5-36.2.35", ...]}. There is no "versions" wrapper.
@@ -274,12 +266,7 @@ async fn fetch_forge_versions() -> Result<Versions, String> {
         }
     }
 
-    // Errors are not cached; an empty list would be cached for a week.
-    if versions.is_empty() {
-        return Err("Forge maven metadata contained no versions".to_string());
-    }
-
-    Ok(Versions(versions))
+    non_empty(LoaderKind::Forge, versions)
 }
 
 /// now neoforge is a pain in the a$$, they have an api at https://maven.neoforged.net/api/maven/versions/releases/net%2Fneoforged%2Fneoforge
@@ -288,72 +275,64 @@ async fn fetch_forge_versions() -> Result<Versions, String> {
 /// (so 1.21.4 -> 4) and c being the neoforge version which increments, and sometimes there is a dash with additional info like beta, alpha.1+snapshot+1, etc...
 /// THIS STOPS after minecraft 26.x, minecraft dropped their 1.b.c semver and now neoforge uses just the <full mc version>.c[-add] format.
 async fn fetch_neoforge_versions() -> Result<Versions, String> {
-    let response = reqwest::get(loader_manifest_url(LoaderKind::NeoForge)?).await.map_err(|e| e.to_string())?;
-    let manifest: Value = response.json().await.map_err(|e| e.to_string())?;
+    let manifest = fetch_json(&loader_manifest_url(LoaderKind::NeoForge)?).await?;
 
-    let mut versions = Vec::new();
-    if let Some(is_snapshot) = manifest.get("isSnapshot").and_then(|s| s.as_bool()) {
-        if let Some(neoforge_versions) = manifest.get("versions").and_then(|v| v.as_array()) {
-            for version in neoforge_versions {
-                if let Some(version_str) = version.as_str() {
-                    let is_beta = version_str.contains("beta");
-                    let is_alpha = version_str.contains("alpha");
-                    let is_snapshot = version_str.contains("snapshot") || is_snapshot;
-                    let looks_unstable = is_beta || is_alpha || is_snapshot;
-                    let parts: Vec<&str> = version_str.split('.').collect();
+    let all_snapshots = manifest.get("isSnapshot").and_then(Value::as_bool).unwrap_or(false);
+    let versions = manifest.get("versions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
 
-                    let (mc_version, neoforge_version) = if version_str.starts_with("1.") {
-                        // Old format:
-                        // 21.11.11-beta -> Minecraft 1.21.11, NeoForge 11-beta
-                        if parts.len() < 3 {
-                            continue;
-                        }
-
-                        (format!("1.{}.{}", parts[0], parts[1]), parts[2..].join("."))
-                    } else {
-                        // New format:
-                        // 26.1.2.81 -> Minecraft 26.1, NeoForge 2.81
-                        // 26.1.0.5-beta -> Minecraft 26.1, NeoForge 0.5-beta
-                        if parts.len() < 3 {
-                            continue;
-                        }
-
-                        (format!("{}.{}", parts[0], parts[1]), parts[2..].join("."))
-                    };
-
-                    versions.push(ProfileVersion {
-                        id: format!("neoforge-{}", version_str),
-                        display_name: format!("NeoForge {} for Minecraft {}", neoforge_version, mc_version),
-                        loader: LoaderKind::NeoForge,
-                        minecraft_version: Some(mc_version),
-                        loader_version: Some(neoforge_version),
-                        version_type: match (is_snapshot, looks_unstable) {
-                            (true, _) => Some(api_types::profiles::ProfileVersionType::Snapshot),
-                            (false, true) => Some(api_types::profiles::ProfileVersionType::OldBeta),
-                            (false, false) => Some(api_types::profiles::ProfileVersionType::Release),
-                        },
-                        stable: Some(!is_snapshot && !looks_unstable),
-                        release_time: None,
-                        updated_time: None,
-                        url: None,
-                        sha1: None,
-                        compliance_level: None,
-                        recommended: Some(false),
-                    });
-                }
-            }
-        }
-    }
-
-    Ok(Versions(versions))
+    non_empty(LoaderKind::NeoForge, versions.filter_map(|version| neoforge_profile_version(version, all_snapshots)).collect())
 }
 
-#[persistent_cache(parent = "loader-versions", ttl_secs = 604800)] // cache for 1 week
+/// Describes a complete NeoForge version such as `21.8.15`, or `None` when it has an unknown format.
+fn neoforge_profile_version(version: &str, all_snapshots: bool) -> Option<ProfileVersion> {
+    use api_types::profiles::ProfileVersionType;
+
+    let mc_version = neoforge_minecraft_version(version)?;
+    let is_snapshot = all_snapshots || version.contains("snapshot");
+    let looks_unstable = is_snapshot || version.contains("beta") || version.contains("alpha");
+
+    Some(ProfileVersion {
+        id: format!("neoforge-{version}"),
+        display_name: format!("NeoForge {version} for Minecraft {mc_version}"),
+        loader: LoaderKind::NeoForge,
+        minecraft_version: Some(mc_version),
+        loader_version: Some(version.to_string()),
+        version_type: Some(match (is_snapshot, looks_unstable) {
+            (true, _) => ProfileVersionType::Snapshot,
+            (false, true) => ProfileVersionType::OldBeta,
+            (false, false) => ProfileVersionType::Release,
+        }),
+        stable: Some(!looks_unstable),
+        release_time: None,
+        updated_time: None,
+        url: None,
+        sha1: None,
+        compliance_level: None,
+        recommended: Some(false),
+    })
+}
+
+/// Corrects a NeoForge version saved by an older Kable.
+///
+/// Those have `21.8` as Minecraft version and only the last part (`15`) as loader version.
+pub fn repair_neoforge_version(version: &mut ProfileVersion) {
+    let Some(repaired) = neoforge_version(version).and_then(|complete| neoforge_profile_version(complete, false)) else {
+        return;
+    };
+
+    if version.minecraft_version != repaired.minecraft_version || version.loader_version != repaired.loader_version {
+        version.minecraft_version = repaired.minecraft_version;
+        version.loader_version = repaired.loader_version;
+        version.display_name = repaired.display_name;
+    }
+}
+
+#[persistent_cache(parent = "loader-versions", ttl_secs = 604800, offline_fallback)] // cache for 1 week
 async fn get_forge_versions() -> Result<Versions, String> {
     fetch_forge_versions().await
 }
 
-#[persistent_cache(parent = "loader-versions", ttl_secs = 604800)] // cache for 1 week
+#[persistent_cache(parent = "loader-versions", ttl_secs = 604800, offline_fallback)] // cache for 1 week
 async fn get_neoforge_versions() -> Result<Versions, String> {
     fetch_neoforge_versions().await
 }
@@ -361,7 +340,7 @@ async fn get_neoforge_versions() -> Result<Versions, String> {
 /// The versions of `loader` for one Minecraft version, as it's written in [`ProfileVersion`].
 ///
 /// Unlike [`get_versions_of`] this needs a single request, so it's refreshed often enough to find new releases.
-#[persistent_cache(parent = "loader-versions", ttl_secs = 3600)] // cache for 1 hour
+#[persistent_cache(parent = "loader-versions", ttl_secs = 3600, offline_fallback)] // cache for 1 hour
 pub async fn get_loader_versions(loader: LoaderKind, minecraft_version: String) -> Result<Versions, String> {
     let mut versions = match loader {
         LoaderKind::Vanilla => Vec::new(),
@@ -380,7 +359,7 @@ pub async fn get_loader_versions(loader: LoaderKind, minecraft_version: String) 
     Ok(Versions(versions))
 }
 
-/// The complete NeoForge version, e.g. `21.8.15`. [`ProfileVersion::loader_version`] only holds the `15`.
+/// The complete NeoForge version, e.g. `21.8.15`, taken from the version ID.
 pub fn neoforge_version(version: &ProfileVersion) -> Option<&str> {
     version.id.strip_prefix("neoforge-").filter(|_| version.loader == LoaderKind::NeoForge)
 }
@@ -421,7 +400,7 @@ pub async fn refresh_versions() -> Result<Versions, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::neoforge_minecraft_version;
+    use super::*;
 
     #[test]
     fn neoforge_minecraft_versions() {
@@ -435,5 +414,38 @@ mod tests {
         ] {
             assert_eq!(neoforge_minecraft_version(neoforge).as_deref(), Some(minecraft), "{neoforge}");
         }
+    }
+
+    #[test]
+    fn neoforge_versions_are_complete() {
+        let version = neoforge_profile_version("21.8.15", false).expect("the format is known");
+
+        assert_eq!(version.id, "neoforge-21.8.15");
+        assert_eq!(version.minecraft_version.as_deref(), Some("1.21.8"));
+        assert_eq!(version.loader_version.as_deref(), Some("21.8.15"));
+        assert_eq!(version.stable, Some(true));
+        assert_eq!(neoforge_profile_version("21.8.1-beta", false).and_then(|version| version.stable), Some(false));
+    }
+
+    #[test]
+    fn repairs_saved_neoforge_versions() {
+        let correct = neoforge_profile_version("21.8.15", false).expect("the format is known");
+        let mut saved = ProfileVersion { minecraft_version: Some("21.8".into()), loader_version: Some("15".into()), ..correct.clone() };
+
+        repair_neoforge_version(&mut saved);
+
+        assert_eq!(saved.minecraft_version, correct.minecraft_version);
+        assert_eq!(saved.loader_version, correct.loader_version);
+    }
+
+    #[test]
+    fn meta_versions_are_named_per_loader() {
+        let data = serde_json::json!({ "version": "0.19.5", "stable": true });
+        let version = meta_version(LoaderKind::IrisFabric, &data, "26.3").expect("the entry has a version");
+
+        assert_eq!(version.id, "iris-fabric-loader-0.19.5-26.3");
+        assert_eq!(version.minecraft_version.as_deref(), Some("26.3"));
+        assert_eq!(version.stable, Some(true));
+        assert!(meta_version(LoaderKind::Fabric, &serde_json::json!({}), "26.3").is_none());
     }
 }

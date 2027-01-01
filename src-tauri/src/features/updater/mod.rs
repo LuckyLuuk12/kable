@@ -1,8 +1,10 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use api_types::updater::{GitHubRelease, UpdateData};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use minisign_verify::{PublicKey, Signature};
+use serde::{Deserialize, Serialize};
 use tauri_plugin_updater::UpdaterExt;
 use url::Url;
 
@@ -14,7 +16,6 @@ const GITHUB_RELEASE_DOWNLOADS: &str = "https://github.com/LuckyLuuk12/kable/rel
 
 const GITHUB_API_PAGE_SIZE: usize = 100;
 const GITHUB_API_USER_AGENT: &str = "kable-updater";
-const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn log_debug(message: &str) {
     Logger::debug(message, None);
@@ -145,8 +146,7 @@ fn release_endpoint(tag: &str) -> Result<Url, String> {
 
 /// Creates a configured GitHub API client.
 fn github_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(HTTP_TIMEOUT)
+    crate::system::net::client_builder()
         .user_agent(GITHUB_API_USER_AGENT)
         .build()
         .map_err(|error| format!("Failed to initialize GitHub API client: {error}"))
@@ -210,7 +210,8 @@ async fn fetch_releases(include_prerelease: bool) -> Result<Vec<GitHubRelease>, 
 /// Selects the highest published release newer than the supplied version.
 ///
 /// Selection is based on parsed versions, never GitHub API ordering.
-async fn select_latest_release(current: &str, include_prerelease: bool) -> Result<GitHubRelease, String> {
+/// Returns `None` when the supplied version is up to date.
+async fn select_latest_release(current: &str, include_prerelease: bool) -> Result<Option<GitHubRelease>, String> {
     if parse_release_version(current).is_none() {
         let message = format!("Cannot check for updates: current version '{current}' is invalid");
         log_error(&message);
@@ -231,12 +232,13 @@ async fn select_latest_release(current: &str, include_prerelease: bool) -> Resul
         }
     }
 
-    let (latest, latest_version) = candidates.into_iter().max_by(|(_, a), (_, b)| release_ordering(a, b)).ok_or_else(|| {
-        let message =
-            format!("No update available for version {current}{}", if include_prerelease { " (including prereleases)" } else { "" });
-        log_info(&message);
-        message
-    })?;
+    let Some((latest, latest_version)) = candidates.into_iter().max_by(|(_, a), (_, b)| release_ordering(a, b)) else {
+        log_info(&format!(
+            "No update available for version {current}{}",
+            if include_prerelease { " (including prereleases)" } else { "" }
+        ));
+        return Ok(None);
+    };
 
     log_info(&format!(
         "Selected update {} (tag '{}') for installed version {}",
@@ -245,7 +247,7 @@ async fn select_latest_release(current: &str, include_prerelease: bool) -> Resul
         current
     ));
 
-    Ok(latest)
+    Ok(Some(latest))
 }
 
 /// Selects the latest published nightly for the current Cargo base version,
@@ -254,7 +256,7 @@ async fn select_latest_release(current: &str, include_prerelease: bool) -> Resul
 /// If multiple nightlies exist, the simulated installed version is the
 /// second-highest nightly. If only one exists, the stable base version is
 /// used as the simulated installed version.
-async fn select_development_update() -> Result<(GitHubRelease, String), String> {
+async fn select_development_update() -> Result<Option<(GitHubRelease, String)>, String> {
     let base_version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
         .map_err(|error| format!("Invalid Cargo package version '{}': {error}", env!("CARGO_PKG_VERSION")))?;
 
@@ -276,9 +278,8 @@ async fn select_development_update() -> Result<(GitHubRelease, String), String> 
     nightlies.sort_by(|(_, a), (_, b)| release_ordering(a, b));
 
     let Some((latest_release, latest_version)) = nightlies.pop() else {
-        let message = format!("No published nightly releases found for development base version {base_version}");
-        log_warn(&message);
-        return Err(message);
+        log_info(&format!("No published nightly releases found for development base version {base_version}"));
+        return Ok(None);
     };
 
     let simulated_current = nightlies.last().map(|(_, version)| version.as_string()).unwrap_or_else(|| base_version.to_string());
@@ -290,26 +291,22 @@ async fn select_development_update() -> Result<(GitHubRelease, String), String> 
         latest_release.tag_name
     ));
 
-    Ok((latest_release, simulated_current))
+    Ok(Some((latest_release, simulated_current)))
 }
 
 /// Builds an updater configured for the selected release.
 ///
 /// `comparison_version` overrides the binary's actual version for update
 /// comparison. Development checks use this to simulate an older installation.
-fn build_updater(
-    app: &tauri::AppHandle,
-    release: &GitHubRelease,
-    comparison_version: &str,
-) -> Result<tauri_plugin_updater::Updater, String> {
-    let endpoint = release_endpoint(&release.tag_name)?;
+fn build_updater(app: &tauri::AppHandle, tag: &str, comparison_version: &str) -> Result<tauri_plugin_updater::Updater, String> {
+    let endpoint = release_endpoint(tag)?;
 
     log_debug(&format!("Using updater manifest endpoint: {endpoint}; comparison version: {comparison_version}"));
 
     let mut builder = app
         .updater_builder()
         .endpoints(vec![endpoint])
-        .map_err(|error| format!("Failed to configure updater endpoint for release '{}': {error}", release.tag_name))?;
+        .map_err(|error| format!("Failed to configure updater endpoint for release '{tag}': {error}"))?;
 
     let comparison_version = comparison_version.to_string();
 
@@ -323,8 +320,8 @@ fn build_updater(
 /// In development builds, this intentionally simulates an older installed
 /// nightly so the frontend can exercise its update notification flow.
 /// This does not permit downloading or installing the update.
-pub async fn check_for_updates(include_prerelease: bool) -> Result<UpdateData, String> {
-    let (release, comparison_version) = if cfg!(debug_assertions) {
+pub async fn check_for_updates(include_prerelease: bool) -> Result<Option<UpdateData>, String> {
+    let selected = if cfg!(debug_assertions) {
         log_info(&format!("Running development update check; include_prerelease={include_prerelease}"));
 
         select_development_update().await?
@@ -332,11 +329,15 @@ pub async fn check_for_updates(include_prerelease: bool) -> Result<UpdateData, S
         let current = env!("CARGO_PKG_VERSION").to_string();
         let release = select_latest_release(&current, include_prerelease).await?;
 
-        (release, current)
+        release.map(|release| (release, current))
+    };
+
+    let Some((release, comparison_version)) = selected else {
+        return Ok(None);
     };
 
     let app = crate::app_handle()?;
-    let updater = build_updater(&app, &release, &comparison_version)?;
+    let updater = build_updater(&app, &release.tag_name, &comparison_version)?;
 
     match updater.check().await {
         Ok(Some(update)) => {
@@ -347,12 +348,12 @@ pub async fn check_for_updates(include_prerelease: bool) -> Result<UpdateData, S
                 if cfg!(debug_assertions) { " (development simulation; installation is disabled)" } else { "" }
             ));
 
-            Ok(UpdateData {
+            Ok(Some(UpdateData {
                 version: update.version,
                 date: update.date.map(|date| date.to_string()),
                 body: update.body.unwrap_or_default(),
                 current_version: comparison_version,
-            })
+            }))
         }
         Ok(None) => {
             let message = format!(
@@ -385,10 +386,10 @@ pub async fn install_update(include_prerelease: bool) -> Result<(), String> {
     }
 
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let release = select_latest_release(&current, include_prerelease).await?;
+    let release = select_latest_release(&current, include_prerelease).await?.ok_or_else(|| format!("Kable {current} is up to date"))?;
 
     let app = crate::app_handle()?;
-    let updater = build_updater(&app, &release, &current)?;
+    let updater = build_updater(&app, &release.tag_name, &current)?;
 
     match updater.check().await {
         Ok(Some(update)) => {
@@ -429,10 +430,10 @@ pub async fn download_update(include_prerelease: bool) -> Result<String, String>
     }
 
     let current = env!("CARGO_PKG_VERSION").to_string();
-    let release = select_latest_release(&current, include_prerelease).await?;
+    let release = select_latest_release(&current, include_prerelease).await?.ok_or_else(|| format!("Kable {current} is up to date"))?;
 
     let app = crate::app_handle()?;
-    let updater = build_updater(&app, &release, &current)?;
+    let updater = build_updater(&app, &release.tag_name, &current)?;
 
     match updater.check().await {
         Ok(Some(update)) => {
@@ -464,13 +465,11 @@ pub async fn download_update(include_prerelease: bool) -> Result<String, String>
 
             let pending_path = launcher_dir.join(crate::constants::PENDING_UPDATE_FILE);
 
-            let payload = serde_json::json!({
-                "installer_path": download_path.display().to_string(),
-                "version": version
-            });
+            let pending =
+                PendingUpdate { installer_path: download_path.clone(), version: version.clone(), tag: Some(release.tag_name.clone()) };
 
             let serialized_payload =
-                serde_json::to_vec_pretty(&payload).map_err(|error| format!("Failed to serialize pending update metadata: {error}"))?;
+                serde_json::to_vec_pretty(&pending).map_err(|error| format!("Failed to serialize pending update metadata: {error}"))?;
 
             crate::system::fs::write(&pending_path, &serialized_payload, false).await.map_err(|error| {
                 let message = format!(
@@ -527,7 +526,16 @@ fn validate_installer_path(installer_path: &Path, launcher_dir: &Path) -> Result
     Ok(())
 }
 
-/// Starts the installer for a previously downloaded update and exits the app.
+/// A downloaded update that is installed at the next start.
+#[derive(Debug, Serialize, Deserialize)]
+struct PendingUpdate {
+    installer_path: PathBuf,
+    version: String,
+    /// The release it came from. Missing in files of older versions, which could not be installed anyway.
+    tag: Option<String>,
+}
+
+/// Installs a previously downloaded update and restarts the app.
 ///
 /// This operation is deliberately unavailable in development builds.
 pub async fn apply_downloaded_update() -> Result<(), String> {
@@ -537,96 +545,109 @@ pub async fn apply_downloaded_update() -> Result<(), String> {
         return Err(message.to_string());
     }
 
-    let launcher_dir = crate::system::fs::launcher_dir()?;
-    let pending_path = launcher_dir.join(crate::constants::PENDING_UPDATE_FILE);
-
-    if !pending_path.exists() {
+    if !install_pending_update().await? {
         return Err("No downloaded update is pending installation".into());
     }
 
-    let contents = crate::system::fs::read_str(&pending_path)
-        .await
-        .map_err(|error| format!("Failed to read pending update metadata '{}': {error}", pending_path.display()))?;
-
-    let payload: serde_json::Value = serde_json::from_str(&contents)
-        .map_err(|error| format!("Pending update metadata '{}' contains invalid JSON: {error}", pending_path.display()))?;
-
-    let installer = payload
-        .get("installer_path")
-        .and_then(|value| value.as_str())
-        .ok_or_else(|| format!("Pending update metadata '{}' is missing a valid installer_path", pending_path.display()))?;
-
-    let installer_path = PathBuf::from(installer);
-    validate_installer_path(&installer_path, &launcher_dir)?;
-
-    let version = payload.get("version").and_then(|value| value.as_str()).unwrap_or("unknown");
-
-    log_info(&format!("Starting downloaded installer for version {version}: '{}'", installer_path.display()));
-
-    match std::process::Command::new(&installer_path).spawn() {
-        Ok(_) => {
-            if let Err(error) = crate::system::fs::remove_file(&pending_path).await {
-                log_warn(&format!(
-                    "Installer was started, but pending metadata '{}' could not be removed: {error}",
-                    pending_path.display()
-                ));
-            }
-
-            std::process::exit(0);
-        }
-        Err(error) => {
-            let message = format!("Failed to start downloaded installer '{}': {error}", installer_path.display());
-            log_error(&message);
-            Err(message)
-        }
-    }
+    Ok(())
 }
 
-/// Checks for a pending update during application startup.
+/// Installs a pending update during application startup, if there is one.
 ///
-/// Debug builds never launch pending installers.
-pub fn launch_pending_update() -> Result<(), String> {
+/// Debug builds never install updates.
+pub async fn launch_pending_update() -> Result<(), String> {
     if cfg!(debug_assertions) {
         log_debug("Skipping pending-update launch in development mode");
         return Ok(());
     }
 
+    install_pending_update().await.map(|_| ())
+}
+
+/// Returns false when there is nothing to install. Otherwise the app exits or restarts.
+///
+/// The updater knows how to install each kind of package, but only for an update that it found itself. So this needs
+/// a connection: without one, the update stays for the next start.
+async fn install_pending_update() -> Result<bool, String> {
     let launcher_dir = crate::system::fs::launcher_dir()?;
     let pending_path = launcher_dir.join(crate::constants::PENDING_UPDATE_FILE);
 
     if !pending_path.exists() {
-        return Ok(());
+        return Ok(false);
     }
 
-    let contents = std::fs::read_to_string(&pending_path)
-        .map_err(|error| format!("Failed to read pending update metadata '{}': {error}", pending_path.display()))?;
+    let contents = crate::system::fs::read_str(&pending_path).await?;
 
-    let payload: serde_json::Value = serde_json::from_str(&contents)
-        .map_err(|error| format!("Pending update metadata '{}' contains invalid JSON: {error}", pending_path.display()))?;
+    let Ok(PendingUpdate { installer_path, version, tag: Some(tag) }) = serde_json::from_str(&contents) else {
+        log_warn(&format!("Removing the unusable pending update '{}'", pending_path.display()));
+        crate::system::fs::remove_file(&pending_path).await?;
+        return Ok(false);
+    };
 
-    let installer = payload
-        .get("installer_path")
-        .and_then(|value| value.as_str())
-        .ok_or_else(|| format!("Pending update metadata '{}' is missing a valid installer_path", pending_path.display()))?;
+    if let Err(error) = validate_installer_path(&installer_path, &launcher_dir) {
+        crate::system::fs::remove_file(&pending_path).await?;
+        return Err(error);
+    }
 
-    let installer_path = PathBuf::from(installer);
-    validate_installer_path(&installer_path, &launcher_dir)?;
+    let app = crate::app_handle()?;
+    let update = build_updater(&app, &tag, env!("CARGO_PKG_VERSION"))?
+        .check()
+        .await
+        .map_err(|error| format!("Failed to check the pending update {version}: {error}"))?;
 
-    let version = payload.get("version").and_then(|value| value.as_str()).unwrap_or("unknown");
+    let bytes = crate::system::fs::read(&installer_path).await?;
 
-    log_info(&format!("Launching pending installer for version {version}: '{}'", installer_path.display()));
+    // Removed first: installing ends this process, and an update that fails must not be tried at every start.
+    crate::system::fs::remove_file(&pending_path).await?;
+    crate::system::fs::remove_file(&installer_path).await?;
 
-    std::process::Command::new(&installer_path).spawn().map_err(|error| {
-        let message = format!("Failed to launch pending installer '{}': {error}", installer_path.display());
+    let Some(update) = update.filter(|update| update.version == version) else {
+        log_info(&format!("The pending update {version} is not needed anymore"));
+        return Ok(false);
+    };
+
+    // The updater verified the download, but the file could have been changed on disk since then.
+    // The signature comes from the release itself, not from disk, so an older signed version is refused as well.
+    verify_signature(&bytes, &update.signature, &updater_public_key(&app)?).map_err(|error| {
+        let message = format!("Refusing to install the pending update {version}: {error}");
         log_error(&message);
         message
     })?;
 
-    if let Err(error) = std::fs::remove_file(&pending_path) {
-        log_warn(&format!("Installer was launched, but pending metadata '{}' could not be removed: {error}", pending_path.display()));
-    }
+    log_info(&format!("Installing the pending update {version}"));
 
-    std::process::exit(0);
+    update.install(bytes).map_err(|error| {
+        let message = format!("Failed to install the pending update {version}: {error}");
+        log_error(&message);
+        message
+    })?;
+
+    // Only reached where installing doesn't already end this process.
+    app.restart()
+}
+
+/// The key that releases are signed with, from `tauri.conf.json`.
+fn updater_public_key(app: &tauri::AppHandle) -> Result<String, String> {
+    app.config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey")?.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| "The updater has no public key".to_string())
+}
+
+/// Checks that Kable's own key signed these bytes. Key and signature are base64, as Tauri writes them.
+fn verify_signature(bytes: &[u8], signature: &str, public_key: &str) -> Result<(), String> {
+    let decode = |name: &str, text: &str| -> Result<String, String> {
+        let decoded = STANDARD.decode(text.trim()).map_err(|error| format!("invalid {name}: {error}"))?;
+        String::from_utf8(decoded).map_err(|error| format!("invalid {name}: {error}"))
+    };
+
+    let public_key = PublicKey::decode(&decode("public key", public_key)?).map_err(|error| format!("invalid public key: {error}"))?;
+    let signature = Signature::decode(&decode("signature", signature)?).map_err(|error| format!("invalid signature: {error}"))?;
+
+    public_key.verify(bytes, &signature, true).map_err(|error| format!("its signature does not match: {error}"))
 }
 
 /// Returns the current version.
@@ -720,4 +741,34 @@ pub async fn get_current_version() -> Result<String, String> {
     log_info(&format!("Computed Kable development version: {version} (highest published nightly: {highest_build})"));
 
     Ok(version)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The example key and signature of `minisign-verify`, which signs the text "test".
+    const PUBLIC_KEY: &str = "untrusted comment: minisign public key\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+    const SIGNATURE: &str = "untrusted comment: signature from minisign secret key
+RWQf6LRCGA9i59SLOFxz6NxvASXDJeRtuZykwQepbDEGt87ig1BNpWaVWuNrm73YiIiJbq71Wi+dP9eKL8OC351vwIasSSbXxwA=
+trusted comment: timestamp:1555779966\tfile:test
+QtKMXWyYcwdpZAlPF7tE2ENJkRd1ujvKjlj1m9RtHTBnZPa5WKU5uWRs5GoP5M/VqE81QFuMKI5k/SfNQUaOAA==";
+
+    #[test]
+    fn a_changed_update_is_refused() {
+        let (key, signature) = (STANDARD.encode(PUBLIC_KEY), STANDARD.encode(SIGNATURE));
+
+        assert_eq!(verify_signature(b"test", &signature, &key), Ok(()));
+        assert!(verify_signature(b"tampered", &signature, &key).is_err());
+        assert!(verify_signature(b"test", "", &key).is_err());
+    }
+
+    #[test]
+    fn the_configured_key_is_valid() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../../../tauri.conf.json")).expect("tauri.conf.json is valid");
+        let key = config["plugins"]["updater"]["pubkey"].as_str().expect("the updater has a public key");
+        let error = verify_signature(b"test", &STANDARD.encode(SIGNATURE), key).expect_err("Kable did not sign this");
+
+        assert!(error.starts_with("its signature does not match"), "{error}");
+    }
 }

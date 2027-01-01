@@ -5,7 +5,7 @@ Displays notification history in a dropdown tray accessible from a bell icon.
 Shows recent notifications and allows clearing history.
 -->
 <script lang="ts">
-import { Icon, app, clickSound, error } from "#lib";
+import { Icon, app, clickSound, error, sanitizeHtml } from "#lib";
 import { onDestroy, onMount } from "svelte";
 
 let isOpen = $state(false);
@@ -110,9 +110,8 @@ function formatTime(date: Date): string {
               </div>
               <div class="item-content">
                 {#if notification.markdown}
-                  <!-- TODO: Add proper escaping -->
                   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                  <div class="item-message">{@html notification.message}</div>
+                  <div class="item-message">{@html sanitizeHtml(notification.message)}</div>
                 {:else}
                   <div class="item-message">{notification.message}</div>
                 {/if}

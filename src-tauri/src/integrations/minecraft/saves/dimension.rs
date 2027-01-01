@@ -47,8 +47,8 @@ async fn add_dimension(
         id: id.to_owned(),
         kind,
         path: dimension_path.to_string_lossy().into_owned(),
-        chunk_count: storage.clone().chunk_count,
-        region_count: storage.clone().region_count,
+        chunk_count: storage.chunk_count.clone(),
+        region_count: storage.region_count.clone(),
         region_storage: Some(storage),
     });
 
@@ -80,8 +80,8 @@ async fn discover_custom_dimensions(dimensions: &mut Vec<WorldDimension>, direct
                 id: id.clone(),
                 kind: WorldDimensionKind::Custom,
                 path: path.to_string_lossy().into_owned(),
-                chunk_count: storage.clone().chunk_count,
-                region_count: storage.clone().region_count,
+                chunk_count: storage.chunk_count.clone(),
+                region_count: storage.region_count.clone(),
                 region_storage: Some(storage),
             });
         }

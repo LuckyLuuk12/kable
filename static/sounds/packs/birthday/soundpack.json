@@ -1,0 +1,15 @@
+{
+  "name": "birthday",
+  "version": "1.0.0",
+  "author": "Kable",
+  "sounds": {
+    "success": "success.mp3",
+    "notification": "notification.mp3",
+    "launch": "launch.mp3"
+  },
+  "music": {
+    "menu": [
+      "music/happy-birthday.mp3"
+    ]
+  }
+}

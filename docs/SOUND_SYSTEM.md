@@ -167,6 +167,17 @@ The default soundpack loads from `/static/sounds/`. To add default sounds:
 2. Files should match the keys: `click.mp3`, `hover.mp3`, `success.mp3`, etc.
 3. Optional: Add `music/` folder for background music
 
+### Built-in Soundpacks
+
+Packs that ship with Kable are in `static/sounds/packs/<folder>/`, in the same format as custom ones. They only need the sounds that differ from the default pack.
+
+- They are listed in `src/lib/events/soundpacks.ts`. To add one, create its folder and add a line there.
+- A pack with an `event` is a surprise: it replaces the default pack during that event, and is not shown in the settings. A pack that the user chose is never replaced.
+- The `menu` playlist starts by itself, and fades out while Kable is not in focus.
+- The music and sounds of the current packs are synthesized by `npm run generate:sounds`, from original or public-domain melodies (needs `ffmpeg`).
+
+To try an event on any day, set `advanced.extra.fun` to its ID in `src/lib/events/calendar.ts`. This works right away, and also replaces a pack that you chose.
+
 ### Custom Soundpacks
 
 Users can install custom soundpacks by:

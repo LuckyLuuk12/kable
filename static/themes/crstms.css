@@ -85,32 +85,21 @@
   --font-tracking-wide: 0.02em;
 }
 
+/* Christmas. The moving background is drawn by EventBackground.svelte, this color only shows before that. */
 .content {
-  background-color: #101a2b;
-  background-image:
-    radial-gradient(circle at 12% 18%,
-      rgba(220, 239, 255, 0.65) 0 1px,
-      transparent 2px),
-    radial-gradient(circle at 78% 32%,
-      rgba(220, 239, 255, 0.45) 0 1px,
-      transparent 2px),
-    radial-gradient(circle at 42% 72%,
-      rgba(220, 239, 255, 0.35) 0 1.5px,
-      transparent 2.5px),
-    radial-gradient(circle at 88% 84%,
-      rgba(220, 239, 255, 0.5) 0 1px,
-      transparent 2px),
-    linear-gradient(145deg,
-      #101a2b 0%,
-      #16283e 50%,
-      #101a2b 100%);
+  background-color: var(--color-background);
+}
 
-  background-size:
-    180px 180px,
-    240px 240px,
-    210px 210px,
-    280px 280px,
-    100% 100%;
+.window .titlebar {
+  border-bottom: 2px solid;
+  border-image: repeating-linear-gradient(115deg, #e34b5b 0 12px, #f4f8ff 12px 24px, #36b878 24px 36px, #f4f8ff 36px 48px) 1;
+}
 
-  background-attachment: fixed;
+.app-layout .sidebar {
+  background: linear-gradient(180deg, var(--color-surface-1), var(--color-background));
+}
+
+.app-layout .nav-item.active,
+.app-layout .nav-item:hover {
+  box-shadow: inset 2px 0 0 var(--color-accent);
 }

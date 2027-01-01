@@ -1,5 +1,5 @@
 use crate::{
-    integrations::minecraft::{natives::NativeResolver, versions::Library},
+    integrations::minecraft::{natives::NativeResolver, rules::os_name, versions::Library},
     tests::{runtime_generator::TestContext, server::TestServer},
 };
 
@@ -52,26 +52,23 @@ async fn test_library_maven_resolution() {
 #[tokio::test]
 async fn test_native_extraction_and_loader_isolation() {
     let ctx = TestContext::new().await.unwrap();
-    let _server = TestServer::start(&ctx).await.unwrap();
+    let path = "net/fabricmc/natives/1.0/natives.jar";
+    ctx.create_native_jar(path).await.unwrap();
 
-    ctx.create_native_jar("net/fabricmc/natives/1.0/natives.jar").await.unwrap();
-
-    let mut resolver =
+    let resolver =
         NativeResolver { mc_root: ctx.mc_dir.clone(), libraries_dir: ctx.libraries_dir(), natives_dir: ctx.mc_dir.join("natives") };
 
-    let libs = vec![Library {
-        name: Some("net.fabricmc:natives:1.0".to_string()),
-        url: None,
-        downloads: None,
-        rules: None,
-        sha1: None,
-        sha256: None,
-        sha512: None,
-        md5: None,
-        size: None,
-    }];
+    let library: Library = serde_json::from_value(serde_json::json!({
+        "name": "net.fabricmc:natives:1.0",
+        "natives": { os_name(): "natives-test" },
+        "downloads": { "classifiers": { "natives-test": { "path": path, "url": "https://example.com/natives.jar" } } }
+    }))
+    .unwrap();
 
-    resolver.ensure_natives(&libs, "test-loader").await.expect("native extraction failed");
+    let archives = resolver.downloads(&[library]).unwrap();
+    assert_eq!(archives.len(), 1);
+
+    resolver.extract(&archives, "test-loader").await.expect("native extraction failed");
 
     let out_dir = ctx.mc_dir.join("natives").join("test-loader");
 

@@ -1,7 +1,6 @@
 use crate::integrations::minecraft::versions::types::McVersionManifest;
-use futures::future::try_join_all;
+use crate::system::download::{self, FileDownload};
 use serde::{Deserialize, Serialize};
-use sha1::Digest;
 use std::{
     collections::HashMap,
     fs,
@@ -32,76 +31,52 @@ impl AssetResolver {
         Ok(Self { mc_root, assets_dir })
     }
 
-    pub async fn ensure_assets(&self, manifest: &McVersionManifest) -> Result<PathBuf, String> {
+    /// Loads the asset index, downloading it if needed, and lists all asset files.
+    pub async fn downloads(&self, manifest: &McVersionManifest) -> Result<Vec<FileDownload>, String> {
         let asset_index = manifest.asset_index.as_ref().ok_or("Missing asset index")?;
 
         let index_id = asset_index.id.as_deref().unwrap_or("unknown");
 
         let index_path = self.index_path(index_id);
 
-        if let Some(url) = &asset_index.url {
-            if !index_path.exists() {
-                crate::system::fs::create_dir(index_path.parent().unwrap()).await?;
-                crate::system::net::download_to_file(url, &index_path).await?;
+        let index = match (self.read_index(&index_path), &asset_index.url) {
+            (Ok(index), _) => index,
+            (Err(error), None) => return Err(error),
+            // Missing or damaged.
+            (Err(_), Some(url)) => {
+                let index_file =
+                    FileDownload { url: url.clone(), path: index_path.clone(), sha1: asset_index.sha1.clone(), ..Default::default() };
+
+                // A damaged file may have no hash to tell it from a valid one.
+                let _ = fs::remove_file(&index_path);
+                download::ensure_files(vec![index_file]).await?;
+
+                self.read_index(&index_path)?
             }
-        }
+        };
 
-        let index = self.read_index(&index_path)?;
+        index
+            .objects
+            .into_values()
+            .map(|object| {
+                let (url, path) = self.resolve_asset(&object.hash)?;
 
-        let objects = index.objects;
-
-        let mut tasks = Vec::new();
-
-        for value in objects.values() {
-            let hash = value.hash.as_str();
-
-            let size = value.size;
-
-            let (url, path) = self.resolve_asset(hash);
-
-            let expected_hash = hash.to_string();
-
-            tasks.push(async move {
-                // Asset objects are content-addressed (the file name is the hash), so an
-                // existing file with the expected size is treated as valid. Hashing every
-                // object on each launch reads hundreds of MB and dominates launch time.
-                if let Ok(metadata) = tokio::fs::metadata(&path).await {
-                    if metadata.is_file() && metadata.len() == size {
-                        return Ok(());
-                    }
-                }
-
-                crate::system::fs::create_dir(path.parent().unwrap()).await?;
-                crate::system::net::download_to_file(&url, &path).await?;
-
-                // Freshly downloaded objects are fully verified.
-                let downloaded_path = path.clone();
-                let actual = tokio::task::spawn_blocking(move || Self::sha1_file(&downloaded_path))
-                    .await
-                    .map_err(|e| format!("Asset verification task failed: {e}"))??;
-
-                if actual != expected_hash {
-                    let _ = tokio::fs::remove_file(&path).await;
-                    return Err(format!("Downloaded asset {expected_hash} failed integrity verification"));
-                }
-
-                Ok::<(), String>(())
-            });
-        }
-
-        try_join_all(tasks).await?;
-
-        Ok(self.assets_dir.clone())
+                Ok(FileDownload { url, path, size: Some(object.size), sha1: Some(object.hash), ..Default::default() })
+            })
+            .collect()
     }
 
-    fn resolve_asset(&self, hash: &str) -> (String, PathBuf) {
-        let prefix = &hash[0..2];
+    fn resolve_asset(&self, hash: &str) -> Result<(String, PathBuf), String> {
+        let prefix = hash
+            .get(..2)
+            .filter(|_| hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .ok_or_else(|| format!("The asset index contains an invalid hash: {hash:?}"))?;
 
         let url = format!("https://resources.download.minecraft.net/{}/{}", prefix, hash);
 
         let path = self.assets_dir.join("objects").join(prefix).join(hash);
 
-        (url, path)
+        Ok((url, path))
     }
 
     fn index_path(&self, index_id: &str) -> PathBuf {
@@ -116,26 +91,5 @@ impl AssetResolver {
 
     pub fn virtual_assets_path(&self) -> PathBuf {
         self.assets_dir.join("virtual")
-    }
-
-    fn sha1_file(path: &Path) -> Result<String, String> {
-        use std::io::Read;
-
-        let mut file = std::fs::File::open(path).map_err(|e| format!("Failed to open file: {e}"))?;
-
-        let mut hasher = sha1::Sha1::new();
-        let mut buffer = [0u8; 8192];
-
-        loop {
-            let n = file.read(&mut buffer).map_err(|e| format!("Read error: {e}"))?;
-
-            if n == 0 {
-                break;
-            }
-
-            hasher.update(&buffer[..n]);
-        }
-
-        Ok(format!("{:x}", hasher.finalize()))
     }
 }

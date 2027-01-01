@@ -23,7 +23,7 @@ pub async fn save_custom_icon_template(template: IconTemplate) -> Result<String,
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_custom_icon_template(template_name: String) -> Result<(), String> {
-    icons::delete_custom_icon_template(template_name).await
+    icons::delete_custom_icon_template(template_name)
 }
 
 #[tauri::command]

@@ -58,11 +58,45 @@ pub async fn from_loader_version(
 
 /// Create a profile by resolving and merging the requested sources.
 ///
-/// Fetch version metadata at most once for this operation. Sources that do not
-/// require version metadata can still be resolved without fetching it.
+/// Nothing stays behind when this fails: a partly created profile is removed again.
 pub async fn create_profile(request: CreateProfileRequest) -> Result<KableProfile, String> {
     Logger::debug(&format!("[create_profile] Creating profile with request: {:?}", request), None);
 
+    let profile_id = generate_unique_profile_id().await?;
+    let result = build_profile(request, &profile_id).await;
+
+    if result.is_err() {
+        discard_profile(&profile_id).await;
+    }
+
+    result
+}
+
+/// Removes what a failed [`build_profile`] left behind.
+async fn discard_profile(profile_id: &str) {
+    let saved = load_profiles().await.is_ok_and(|profiles| profiles.iter().any(|profile| profile.id == profile_id));
+
+    if saved {
+        if let Err(error) = super::management::delete_profile(profile_id).await {
+            Logger::warn_global(&format!("Failed to remove incomplete profile {profile_id}: {error}"), None);
+        }
+    }
+
+    match crate::system::fs::runtime_dir(profile_id) {
+        Ok(folder) if folder.exists() => {
+            if let Err(error) = crate::system::fs::remove_dir_all(&folder).await {
+                Logger::warn_global(&format!("Failed to remove the folder of incomplete profile {profile_id}: {error}"), None);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Resolves and merges the sources into a profile with the given ID, and saves it.
+///
+/// Fetch version metadata at most once for this operation. Sources that do not
+/// require version metadata can still be resolved without fetching it.
+async fn build_profile(request: CreateProfileRequest, target_profile_id: &str) -> Result<KableProfile, String> {
     let CreateProfileRequest { base, additional_sources, version_override, metadata, update_projects } = request;
 
     let mut sources = Vec::with_capacity(additional_sources.len() + usize::from(base.is_some()));
@@ -87,20 +121,18 @@ pub async fn create_profile(request: CreateProfileRequest) -> Result<KableProfil
     let mut sources = sources.into_iter();
     let first_source = sources.next().ok_or_else(|| "At least one profile source must be provided".to_string())?;
 
-    let target_profile_id = generate_unique_profile_id().await?;
+    let mut profile = resolve_source(first_source, target_profile_id, versions).await?;
 
-    let mut profile = resolve_source(first_source, &target_profile_id, versions).await?;
-
-    profile.id.clone_from(&target_profile_id);
+    profile.id = target_profile_id.to_string();
 
     ensure_profile_exists(&profile).await?;
 
     for source in sources {
-        let mut incoming_profile = resolve_source(source, &target_profile_id, versions).await?;
+        let mut incoming_profile = resolve_source(source, target_profile_id, versions).await?;
 
         profile = crate::features::profiles::merge::merge_profiles(&mut profile, &mut incoming_profile)?;
 
-        profile.id.clone_from(&target_profile_id);
+        profile.id = target_profile_id.to_string();
     }
 
     if let Some(version_id) = version_override {
@@ -268,10 +300,9 @@ fn preserve_persisted_project_entries(candidate: &mut KableProfile, persisted: &
         api_types::projects::ProjectType::Resourcepack,
         api_types::projects::ProjectType::Shader,
     ] {
-        let mut persisted_settings = persisted.settings.clone();
-        let persisted_projects = persisted_settings.from(project_type).clone();
+        let persisted_projects = persisted.settings.projects(project_type);
 
-        let candidate_projects = candidate.settings.from(project_type).clone();
+        let candidate_projects = candidate.settings.projects(project_type);
 
         let merged_projects = merge_project_states(persisted_projects, candidate_projects);
 
@@ -312,11 +343,10 @@ async fn apply_version_override(
         .cloned()
         .ok_or_else(|| format!("Version data for '{}' not found", version_id))?;
 
-    // These functions may require the profile to be present in persistent
-    // storage, so make sure it has been registered before invoking them.
-    ensure_profile_exists(profile).await?;
-
     if update_projects {
+        // These functions read the saved profile, so it needs the new version and all merged sources.
+        *profile = persist_profile(profile.clone()).await?;
+
         for project_type in [
             api_types::projects::ProjectType::Mod,
             api_types::projects::ProjectType::Resourcepack,
@@ -497,5 +527,53 @@ fn ensure_target_file_is_not_symlink(path: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
 
         Err(error) => Err(format!("Failed to inspect runtime file {}: {error}", path.display())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{features::profiles::management, tests::test_profile};
+
+    fn request(sources: Vec<ProfileSource>) -> CreateProfileRequest {
+        CreateProfileRequest {
+            base: None,
+            additional_sources: sources,
+            version_override: None,
+            metadata: ProfileMetadataOverrides { name: Some("Copy".to_string()), ..Default::default() },
+            update_projects: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_creation_leaves_nothing_behind() {
+        let original = management::save_profile(test_profile("create-original")).await.expect("the profile can be saved");
+        let source = ProfileSource::ExistingProfile { profile_id: original.id.clone() };
+        let broken = ProfileSource::ExportedProfile { path: "does-not-exist.zip".to_string() };
+
+        let error = create_profile(request(vec![source.clone(), broken])).await.expect_err("the second source does not exist");
+        assert!(error.contains("does-not-exist.zip"), "{error}");
+
+        let profiles = load_profiles().await.expect("the profiles can be loaded");
+        assert!(profiles.iter().all(|profile| profile.metadata.name != "Copy"));
+
+        let copy = create_profile(request(vec![source])).await.expect("the source exists");
+        let profiles = load_profiles().await.expect("the profiles can be loaded");
+
+        assert_eq!(copy.metadata.name, "Copy");
+        assert_ne!(copy.id, original.id);
+        assert!(profiles.iter().any(|profile| profile.id == copy.id));
+    }
+
+    #[tokio::test]
+    async fn a_version_override_is_saved_and_returned() {
+        let mut profile = management::save_profile(test_profile("create-override")).await.expect("the profile can be saved");
+        let mut version = profile.version.clone();
+        version.id = "1.21.8".to_string();
+
+        apply_version_override(&mut profile, "1.21.8", &[version], true).await.expect("the version exists");
+
+        let saved = management::get_profile("create-override").await.expect("the profile is saved");
+        assert_eq!((profile.version.id.as_str(), saved.version.id.as_str()), ("1.21.8", "1.21.8"));
     }
 }

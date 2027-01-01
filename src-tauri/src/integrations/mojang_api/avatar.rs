@@ -1,5 +1,4 @@
 use base64::{engine::general_purpose, Engine as _};
-use reqwest::Client;
 
 /// Download avatar from Crafatar and convert to base64 data URL
 pub async fn download_avatar_as_base64(uuid: &str) -> Result<String, String> {
@@ -9,7 +8,7 @@ pub async fn download_avatar_as_base64(uuid: &str) -> Result<String, String> {
     // See: https://minecraft.wiki/w/Mojang_API#Query_player_profile
     let url = format!("https://crafatar.com/avatars/{}?size=64", uuid);
 
-    let client = Client::new();
+    let client = crate::system::net::http();
     // codeql[rust/cleartext-transmission] - Minecraft UUIDs are public data
     let response = client
         .get(&url)

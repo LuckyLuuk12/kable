@@ -1,9 +1,13 @@
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
-use crate::integrations::minecraft::versions::types::Library;
+use crate::{
+    integrations::minecraft::{
+        libraries::LibraryResolver,
+        rules::{os_name, rules_allow, RuleContext},
+        versions::types::Library,
+    },
+    system::download::FileDownload,
+};
 
 pub struct NativeResolver {
     pub mc_root: PathBuf,
@@ -21,52 +25,44 @@ impl NativeResolver {
         Ok(Self { mc_root, natives_dir, libraries_dir })
     }
 
-    pub async fn ensure_natives(&self, libs: &[Library], version_id: &str) -> Result<PathBuf, String> {
+    /// Lists the archives with the native libraries for this system.
+    pub fn downloads(&self, libs: &[Library]) -> Result<Vec<FileDownload>, String> {
+        let mut downloads: Vec<FileDownload> = Vec::new();
+
+        for lib in libs {
+            if !rules_allow(lib.rules.as_deref(), RuleContext::current()) {
+                continue;
+            }
+
+            if let Some(download) = self.resolve_native_artifact(lib)? {
+                if downloads.iter().all(|existing| existing.path != download.path) {
+                    downloads.push(download);
+                }
+            }
+        }
+
+        Ok(downloads)
+    }
+
+    /// Extracts downloaded native archives for a version.
+    pub async fn extract(&self, archives: &[FileDownload], version_id: &str) -> Result<PathBuf, String> {
         let target_dir = self.natives_dir.join(version_id);
 
         crate::system::fs::create_dir(&target_dir).await?;
 
-        let mut seen = HashSet::new();
-
-        for lib in libs {
-            if !self.is_allowed(lib) {
-                continue;
-            }
-
-            let Some((url, jar_path)) = self.resolve_native_artifact(lib)? else {
-                continue;
-            };
-
-            let full_jar_path = self.mc_root.join(&jar_path);
-
-            if !seen.insert(full_jar_path.clone()) {
-                continue;
-            }
-
-            if !self.file_exists(&full_jar_path) {
-                if let Some(parent) = full_jar_path.parent() {
-                    crate::system::fs::create_dir(parent).await?;
-                }
-
-                crate::system::net::download_to_file(&url, &full_jar_path).await?;
-            }
-
-            self.extract_natives(&full_jar_path, &target_dir)?;
+        for archive in archives {
+            self.extract_natives(&archive.path, &target_dir)?;
         }
 
         Ok(target_dir)
     }
 
-    fn resolve_native_artifact(&self, lib: &Library) -> Result<Option<(String, PathBuf)>, String> {
-        let Some(os) = self.native_os() else {
-            return Ok(None);
-        };
-
+    fn resolve_native_artifact(&self, lib: &Library) -> Result<Option<FileDownload>, String> {
         let Some(natives) = &lib.natives else {
             return Ok(None);
         };
 
-        let Some(classifier) = natives.get(os) else {
+        let Some(classifier) = natives.get(os_name()) else {
             return Ok(None);
         };
 
@@ -78,7 +74,8 @@ impl NativeResolver {
             return Ok(None);
         };
 
-        let Some(artifact) = classifiers.get(classifier) else {
+        let Some(artifact) = classifiers.get(&classifier.replace("${arch}", if cfg!(target_pointer_width = "64") { "64" } else { "32" }))
+        else {
             return Ok(None);
         };
 
@@ -90,16 +87,9 @@ impl NativeResolver {
             return Ok(None);
         };
 
-        Ok(Some((url.clone(), PathBuf::from(path))))
-    }
+        LibraryResolver::validate_relative_path(Path::new(path))?;
 
-    fn native_os(&self) -> Option<&'static str> {
-        match std::env::consts::OS {
-            "windows" => Some("windows"),
-            "linux" => Some("linux"),
-            "macos" => Some("osx"),
-            _ => None,
-        }
+        Ok(Some(artifact.file_download(url.clone(), self.libraries_dir.join(path))))
     }
 
     fn extract_natives(&self, jar_path: &Path, target_dir: &Path) -> Result<(), String> {
@@ -151,62 +141,5 @@ impl NativeResolver {
 
     fn is_native_file(path: &str) -> bool {
         path.ends_with(".dll") || path.ends_with(".so") || path.ends_with(".dylib")
-    }
-
-    fn is_allowed(&self, lib: &Library) -> bool {
-        let Some(rules) = &lib.rules else {
-            return true;
-        };
-
-        let mut allowed = false;
-
-        for rule in rules {
-            if !self.rule_matches(rule) {
-                continue;
-            }
-
-            match rule.action.as_deref() {
-                Some("allow") => allowed = true,
-                Some("disallow") => allowed = false,
-                _ => {}
-            }
-        }
-
-        allowed
-    }
-
-    fn rule_matches(&self, rule: &crate::integrations::minecraft::versions::types::LibraryRule) -> bool {
-        let Some(os) = &rule.os else {
-            return true;
-        };
-
-        let current_os = std::env::consts::OS;
-
-        if let Some(name) = &os.name {
-            let matches = match name.as_str() {
-                "windows" => current_os == "windows",
-                "linux" => current_os == "linux",
-                "osx" | "mac" | "macos" => current_os == "macos",
-                _ => false,
-            };
-
-            if !matches {
-                return false;
-            }
-        }
-
-        if let Some(arch) = &os.arch {
-            let current_arch = std::env::consts::ARCH;
-
-            if arch != current_arch {
-                return false;
-            }
-        }
-
-        true
-    }
-
-    fn file_exists(&self, path: &Path) -> bool {
-        path.is_file()
     }
 }

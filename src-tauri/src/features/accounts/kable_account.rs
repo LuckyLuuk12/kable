@@ -3,7 +3,6 @@ use crate::integrations::mojang_api::auth;
 use api_types::auth::{KableAccount, KableMinecraftProfile, MicrosoftToken};
 use chrono::Utc;
 use minecraft_msa_auth::MinecraftAuthorizationFlow;
-use reqwest::Client;
 
 pub async fn authenticate(token: MicrosoftToken) -> Result<KableAccount, String> {
     let account = from_microsoft_token(token).await?;
@@ -12,7 +11,7 @@ pub async fn authenticate(token: MicrosoftToken) -> Result<KableAccount, String>
 }
 
 pub async fn from_microsoft_token(token: MicrosoftToken) -> Result<KableAccount, String> {
-    let minecraft_flow = MinecraftAuthorizationFlow::new(Client::new());
+    let minecraft_flow = MinecraftAuthorizationFlow::new(crate::system::net::http().clone());
 
     let minecraft_token = minecraft_flow
         .exchange_microsoft_token(&token.access_token)

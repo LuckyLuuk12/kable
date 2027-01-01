@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 pub use kable_macros::*;
 // Shared DTOs live in api-types.
 mod api;
-// mod tests; // Uncomment this if you want to run tests / get IDE support for the tests module.
+#[cfg(test)]
+mod tests;
 pub mod typegen; // API should not be accessible outside this crate/file as this is the only place we should register Tauri commands.
 pub use api_types::*;
 pub use features::logging::Logger;
@@ -62,8 +63,13 @@ pub fn run() {
                 app.handle().exit(1);
             }
 
-            if let Err(error) = crate::features::updater::launch_pending_update() {
-                Logger::error_global(&format!("[STARTUP] Failed to launch pending update: {error}"), None);
+            // An installer closes Kable, which a launched game still needs.
+            if !is_cli_launch {
+                tauri::async_runtime::spawn(async {
+                    if let Err(error) = crate::features::updater::launch_pending_update().await {
+                        Logger::error_global(&format!("[STARTUP] Failed to install pending update: {error}"), None);
+                    }
+                });
             }
 
             if let Err(error) = crate::features::discord::initialize() {
@@ -71,8 +77,8 @@ pub fn run() {
             }
 
             tauri::async_runtime::spawn(async {
-                if let Err(error) = crate::features::advanced::symlink::cleanup().await {
-                    Logger::warn_global(&format!("[STARTUP] Symlink cleanup failed: {error}"), None);
+                if let Err(error) = crate::features::advanced::symlink::restore().await {
+                    Logger::warn_global(&format!("[STARTUP] Failed to restore custom symlinks: {error}"), None);
                 }
             });
 
@@ -101,8 +107,7 @@ pub fn run() {
             // TODO: make sure all commands are registered in lib.rs AND in typegen module
             // #region Accounts
             api::start_authentication,
-            api::poll_authentication,
-            api::authenticate,
+            api::complete_authentication,
             api::list_accounts,
             api::add_account,
             api::remove_account,
@@ -167,6 +172,8 @@ pub fn run() {
             // #endregion Profiles
             // #region Projects
             api::browse,
+            api::list_activities,
+            api::clear_finished_activities,
             api::list_profile_projects,
             api::remove_project,
             api::add_project_to_profile,

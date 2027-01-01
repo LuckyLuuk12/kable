@@ -5,7 +5,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use api_types::projects::{LikedProject, Project};
+use api_types::projects::{LikedProject, Project, ProjectType};
 
 use crate::{constants::LIKED_PROJECTS_FILE, system::fs::launcher_dir};
 
@@ -52,10 +52,6 @@ fn write_liked_projects(projects: &[LikedProject]) -> Result<(), String> {
     fs::write(&temporary_path, contents)
         .map_err(|err| format!("Failed to write temporary liked projects file {}: {err}", temporary_path.display()))?;
 
-    if path.exists() {
-        fs::remove_file(&path).map_err(|err| format!("Failed to replace liked projects file {}: {err}", path.display()))?;
-    }
-
     fs::rename(&temporary_path, &path).map_err(|err| format!("Failed to move liked projects file into place {}: {err}", path.display()))
 }
 
@@ -78,7 +74,7 @@ pub async fn list_liked_projects() -> Result<Vec<Project>, String> {
 }
 
 /// Checks whether a project is liked.
-pub fn is_project_liked(project_id: &str, project_type: &str) -> Result<bool, String> {
+pub fn is_project_liked(project_id: &str, project_type: ProjectType) -> Result<bool, String> {
     let _guard = lock()?;
 
     let projects = read_liked_projects()?;
@@ -89,7 +85,7 @@ pub fn is_project_liked(project_id: &str, project_type: &str) -> Result<bool, St
 /// Adds a project to the liked projects collection.
 ///
 /// Returns `true` if the project was added, `false` if it was already liked.
-pub fn like_project(project_id: String, project_type: String) -> Result<bool, String> {
+pub fn like_project(project_id: String, project_type: ProjectType) -> Result<bool, String> {
     let _guard = lock()?;
 
     let mut projects = read_liked_projects()?;
@@ -108,7 +104,7 @@ pub fn like_project(project_id: String, project_type: String) -> Result<bool, St
 /// Removes a project from the liked projects collection.
 ///
 /// Returns `true` if the project was removed, `false` if it was not liked.
-pub fn unlike_project(project_id: &str, project_type: &str) -> Result<bool, String> {
+pub fn unlike_project(project_id: &str, project_type: ProjectType) -> Result<bool, String> {
     let _guard = lock()?;
 
     let mut projects = read_liked_projects()?;
@@ -128,7 +124,7 @@ pub fn unlike_project(project_id: &str, project_type: &str) -> Result<bool, Stri
 /// Toggles a project's liked state.
 ///
 /// Returns the new liked state.
-pub fn toggle_like(project_id: String, project_type: String) -> Result<bool, String> {
+pub fn toggle_like(project_id: String, project_type: ProjectType) -> Result<bool, String> {
     let _guard = lock()?;
 
     let mut projects = read_liked_projects()?;

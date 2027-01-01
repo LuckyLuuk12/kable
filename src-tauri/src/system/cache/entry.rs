@@ -3,8 +3,9 @@ use serde::{Deserialize, Serialize};
 /// Current cache file format version.
 ///
 /// Increment this whenever the on-disk format changes
-/// in a non-backwards-compatible way.
-pub const CACHE_FORMAT_VERSION: u32 = 1;
+/// in a non-backwards-compatible way, or when cached values
+/// must not be used any longer (2: NeoForge versions, number types).
+pub const CACHE_FORMAT_VERSION: u32 = 2;
 
 /// A persisted cache entry.
 ///

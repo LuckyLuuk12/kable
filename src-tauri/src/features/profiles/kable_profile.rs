@@ -1,5 +1,5 @@
 use crate::constants::{KABLE_PROFILES_FILE, UNRESOLVABLE_LAUNCHER_PROFILES_FILE};
-use crate::integrations::loaders::{get_versions, get_versions_of};
+use crate::integrations::loaders::{get_versions, get_versions_of, repair_neoforge_version};
 use crate::integrations::minecraft::profiles::parse_launcher_profiles;
 use crate::system::cache::invalidate_no_args;
 use crate::system::fs::{launcher_dir, read_str, write_str};
@@ -145,7 +145,8 @@ fn into(launcher_profiles: LauncherProfiles, all_versions: &[api_types::profiles
     Ok(kable_profiles)
 }
 
-async fn parse_kable_profiles() -> Result<Vec<KableProfile>, String> {
+/// Reads the saved profiles, without those of the official launcher.
+pub(super) async fn parse_kable_profiles() -> Result<Vec<KableProfile>, String> {
     let launcher_dir = launcher_dir()?;
     let profiles_file = launcher_dir.join(KABLE_PROFILES_FILE);
 
@@ -155,7 +156,12 @@ async fn parse_kable_profiles() -> Result<Vec<KableProfile>, String> {
 
     let content = read_str(&profiles_file).await?;
 
-    let kable_profiles: Vec<KableProfile> = serde_json::from_str(&content).map_err(|e| format!("Failed to parse kable profiles: {e}"))?;
+    let mut kable_profiles: Vec<KableProfile> =
+        serde_json::from_str(&content).map_err(|e| format!("Failed to parse kable profiles: {e}"))?;
+
+    for profile in &mut kable_profiles {
+        repair_neoforge_version(&mut profile.version);
+    }
 
     Ok(kable_profiles)
 }
@@ -227,7 +233,7 @@ async fn merge_profiles(launcher_profiles: LauncherProfiles, kable_profiles: Vec
 /// manifest whenever profiles are loaded.
 fn schedule_latest_version_refresh() {
     let should_schedule = {
-        let mut last_refresh = LAST_LATEST_VERSION_REFRESH.lock().unwrap_or_else(|error| error.into_inner());
+        let mut last_refresh = LAST_LATEST_VERSION_REFRESH.lock().expect("latest version refresh lock poisoned");
 
         let now = Instant::now();
 
@@ -249,7 +255,7 @@ fn schedule_latest_version_refresh() {
             Logger::debug_global(&format!("[profiles] Failed to refresh latest Minecraft versions: {}", error), None);
 
             // Allow another attempt after a failed refresh.
-            let mut last_refresh = LAST_LATEST_VERSION_REFRESH.lock().unwrap_or_else(|error| error.into_inner());
+            let mut last_refresh = LAST_LATEST_VERSION_REFRESH.lock().expect("latest version refresh lock poisoned");
 
             *last_refresh = None;
         }
@@ -309,7 +315,6 @@ pub async fn load_profiles() -> Result<Vec<KableProfile>, String> {
 ///
 /// Profiles are sorted by last_used before saving.
 pub async fn save_profiles(profiles: &[KableProfile]) -> Result<(), String> {
-    invalidate_no_args("kable_profiles", "load_profiles").await?;
     let launcher_dir = launcher_dir()?;
     let profiles_file = launcher_dir.join(KABLE_PROFILES_FILE);
 
@@ -319,6 +324,9 @@ pub async fn save_profiles(profiles: &[KableProfile]) -> Result<(), String> {
 
     let content = serde_json::to_string_pretty(&profiles).map_err(|e| format!("Failed to serialize profiles: {e}"))?;
     write_str(&profiles_file, &content, false).await?;
+
+    // Invalidate after writing: a load in between would cache the old file again.
+    invalidate_no_args("kable_profiles", "load_profiles").await?;
 
     Logger::info(format!("Saved profiles to {}", profiles_file.display()).as_str(), None);
 

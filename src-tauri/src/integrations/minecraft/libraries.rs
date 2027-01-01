@@ -5,9 +5,11 @@ use std::{
 
 use crate::{
     constants::LIBRARIES_DIR,
-    integrations::minecraft::versions::types::{DownloadArtifact, Library, LibraryRule},
-    system::{fs, net},
-    Logger,
+    integrations::minecraft::{
+        rules::{os_name, rules_allow, RuleContext},
+        versions::types::{DownloadArtifact, Library},
+    },
+    system::{download::FileDownload, fs},
 };
 
 pub struct LibraryResolver {
@@ -48,64 +50,32 @@ impl LibraryResolver {
         Ok(entries.join(if cfg!(windows) { ";" } else { ":" }))
     }
 
-    pub async fn ensure_downloaded(&self, libs: &[Library]) -> Result<(), String> {
+    /// Lists all library files these libraries need on this system.
+    pub fn downloads(&self, libs: &[Library]) -> Result<Vec<FileDownload>, String> {
+        let mut downloads = Vec::with_capacity(libs.len());
+
         for lib in libs {
             if self.is_native_library(lib) || !self.is_allowed(lib) {
                 continue;
             }
 
-            let Some((url, rel_path, artifact)) = self.resolve_download(lib)? else {
+            if let Some(download) = self.resolve_download(lib)? {
+                downloads.push(download);
+                continue;
+            }
+
+            // Installers generate some libraries themselves and leave their URL empty.
+            let installed = self.resolve_library_path(lib)?.is_some_and(|path| self.libraries_dir.join(path).is_file());
+
+            if !installed {
                 return Err(format!(
-                    "Cannot resolve download for library '{}': no artifact URL or Maven repository URL and coordinates",
+                    "Library '{}' is missing and cannot be downloaded: it has no artifact URL or Maven repository URL and coordinates",
                     lib.name.as_deref().unwrap_or("<unnamed>")
                 ));
-            };
-
-            Self::validate_relative_path(&rel_path)?;
-
-            let full_path = self.libraries_dir.join(&rel_path);
-
-            if full_path.is_file() {
-                if let Some(artifact) = artifact {
-                    if Self::quick_verify_artifact(&full_path, artifact).await? {
-                        continue;
-                    }
-
-                    Logger::warn_global(
-                        format!("Library {} failed integrity verification; downloading again", lib.name.as_deref().unwrap_or("<unnamed>"))
-                            .as_str(),
-                        None,
-                    );
-
-                    fs::remove_file(&full_path).await?;
-                } else {
-                    continue;
-                }
-            }
-
-            if let Some(parent) = full_path.parent() {
-                fs::create_dir(parent).await?;
-            }
-
-            net::download_to_file(&url, &full_path).await?;
-
-            if !full_path.is_file() {
-                return Err(format!("Library download completed but file does not exist: {}", full_path.display()));
-            }
-
-            if let Some(artifact) = artifact {
-                if !Self::verify_artifact(&full_path, artifact).await? {
-                    fs::remove_file(&full_path).await?;
-
-                    return Err(format!(
-                        "Downloaded library '{}' failed integrity verification",
-                        lib.name.as_deref().unwrap_or("<unnamed>")
-                    ));
-                }
             }
         }
 
-        Ok(())
+        Ok(downloads)
     }
 
     fn resolve_library_path(&self, lib: &Library) -> Result<Option<PathBuf>, String> {
@@ -125,14 +95,15 @@ impl LibraryResolver {
 
         Ok(None)
     }
-    #[allow(clippy::type_complexity)]
-    fn resolve_download<'a>(&self, lib: &'a Library) -> Result<Option<(String, PathBuf, Option<&'a DownloadArtifact>)>, String> {
+
+    /// Where to download a library, or `None` when the manifest doesn't say.
+    fn resolve_download(&self, lib: &Library) -> Result<Option<FileDownload>, String> {
         if let Some(artifact) = self.get_artifact(lib) {
-            if let (Some(url), Some(path)) = (&artifact.url, &artifact.path) {
+            if let (Some(url), Some(path)) = (artifact.url.as_ref().filter(|url| !url.is_empty()), &artifact.path) {
                 let path = PathBuf::from(path);
                 Self::validate_relative_path(&path)?;
 
-                return Ok(Some((url.clone(), path, Some(artifact))));
+                return Ok(Some(artifact.file_download(url.clone(), self.libraries_dir.join(path))));
             }
         }
 
@@ -140,19 +111,12 @@ impl LibraryResolver {
             return Ok(None);
         };
 
-        let relative_path = PathBuf::from(self.maven_to_path(name)?);
-        Self::validate_relative_path(&relative_path)?;
+        let relative_path = self.maven_to_path(name)?;
+        Self::validate_relative_path(Path::new(&relative_path))?;
 
-        let relative_url_path = relative_path.to_string_lossy().replace('\\', "/");
-        let download_url = format!("{}/{}", repository_url.trim_end_matches('/'), relative_url_path);
+        let url = format!("{}/{relative_path}", repository_url.trim_end_matches('/'));
 
-        Logger::debug_global(
-            format!("Resolved library '{}' to download URL: {} and relative path: {}", name, download_url, relative_path.display())
-                .as_str(),
-            None,
-        );
-
-        Ok(Some((download_url, relative_path, None)))
+        Ok(Some(FileDownload { url, path: self.libraries_dir.join(relative_path), ..Default::default() }))
     }
 
     fn get_artifact<'a>(&self, lib: &'a Library) -> Option<&'a DownloadArtifact> {
@@ -193,7 +157,7 @@ impl LibraryResolver {
         Ok(format!("{group_path}/{artifact}/{version}/{file_name}"))
     }
 
-    fn validate_relative_path(path: &Path) -> Result<(), String> {
+    pub fn validate_relative_path(path: &Path) -> Result<(), String> {
         if path.as_os_str().is_empty()
             || path.is_absolute()
             || path.components().any(|component| matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
@@ -204,158 +168,36 @@ impl LibraryResolver {
         Ok(())
     }
 
-    /// Cheap check for an already-present library: compares the file size when the
-    /// manifest provides one, and only falls back to full hashing when it does not.
-    /// Hashing every library on each launch is needlessly slow; full verification
-    /// still runs on every fresh download.
-    async fn quick_verify_artifact(path: &Path, artifact: &DownloadArtifact) -> Result<bool, String> {
-        let Some(expected_size) = artifact.size else {
-            return Self::verify_artifact(path, artifact).await;
-        };
-
-        let metadata = tokio::fs::metadata(path).await.map_err(|e| format!("Failed to read metadata of {}: {e}", path.display()))?;
-
-        Ok(metadata.len() as i64 == expected_size)
-    }
-
-    async fn verify_artifact(path: &Path, artifact: &DownloadArtifact) -> Result<bool, String> {
-        let bytes = fs::read(path).await?;
-
-        if let Some(expected_size) = artifact.size {
-            if bytes.len() as i64 != expected_size {
-                return Ok(false);
-            }
-        }
-
-        if let Some(expected_sha1) = &artifact.sha1 {
-            use sha1::{Digest, Sha1};
-
-            let mut hasher = Sha1::new();
-            hasher.update(&bytes);
-            let actual = hex::encode(hasher.finalize());
-
-            if !actual.eq_ignore_ascii_case(expected_sha1) {
-                return Ok(false);
-            }
-        }
-
-        if let Some(expected_sha256) = &artifact.sha256 {
-            use sha2::{Digest, Sha256};
-
-            let mut hasher = Sha256::new();
-            hasher.update(&bytes);
-            let actual = hex::encode(hasher.finalize());
-
-            if !actual.eq_ignore_ascii_case(expected_sha256) {
-                return Ok(false);
-            }
-        }
-
-        if let Some(expected_sha512) = &artifact.sha512 {
-            use sha2::{Digest, Sha512};
-
-            let mut hasher = Sha512::new();
-            hasher.update(&bytes);
-            let actual = hex::encode(hasher.finalize());
-
-            if !actual.eq_ignore_ascii_case(expected_sha512) {
-                return Ok(false);
-            }
-        }
-
-        if let Some(expected_md5) = &artifact.md5 {
-            use md5::{Digest, Md5};
-
-            let mut hasher = Md5::new();
-            hasher.update(&bytes);
-            let actual = hex::encode(hasher.finalize());
-
-            if !actual.eq_ignore_ascii_case(expected_md5) {
-                return Ok(false);
-            }
-        }
-
-        Ok(true)
-    }
-
     fn is_allowed(&self, lib: &Library) -> bool {
-        let Some(rules) = &lib.rules else {
-            return true;
-        };
-
-        let mut allowed = false;
-
-        for rule in rules {
-            if !self.rule_matches(rule) {
-                continue;
-            }
-
-            match rule.action.as_deref() {
-                Some("allow") => allowed = true,
-                Some("disallow") => allowed = false,
-                _ => {}
-            }
-        }
-
-        allowed
-    }
-
-    fn rule_matches(&self, rule: &LibraryRule) -> bool {
-        let Some(os) = &rule.os else {
-            return true;
-        };
-
-        let current_os = match std::env::consts::OS {
-            "windows" => "windows",
-            "linux" => "linux",
-            "macos" => "osx",
-            other => other,
-        };
-
-        if let Some(name) = &os.name {
-            if name != current_os {
-                return false;
-            }
-        }
-
-        if let Some(arch) = &os.arch {
-            if arch != std::env::consts::ARCH {
-                return false;
-            }
-        }
-
-        if let Some(version_regex) = &os.version {
-            let current_version = std::env::var("OS_VERSION").unwrap_or_default();
-
-            if !current_version.is_empty() {
-                match regex::Regex::new(version_regex) {
-                    Ok(regex) if regex.is_match(&current_version) => {}
-                    _ => return false,
-                }
-            }
-        }
-
-        true
+        rules_allow(lib.rules.as_deref(), RuleContext::current())
     }
 
     fn is_native_library(&self, lib: &Library) -> bool {
-        let Some(natives) = &lib.natives else {
-            return false;
-        };
-
-        let Some(os) = self.native_os() else {
-            return false;
-        };
-
-        natives.contains_key(os)
+        lib.natives.as_ref().is_some_and(|natives| natives.contains_key(os_name()))
     }
+}
 
-    fn native_os(&self) -> Option<&'static str> {
-        match std::env::consts::OS {
-            "windows" => Some("windows"),
-            "linux" => Some("linux"),
-            "macos" => Some("osx"),
-            _ => None,
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn libraries_without_a_url_must_be_installed() {
+        let folder = tempfile::tempdir().expect("a temporary folder can be created");
+        let resolver = LibraryResolver { mc_root: folder.path().to_path_buf(), libraries_dir: folder.path().join("libraries") };
+        let libraries: Vec<Library> = serde_json::from_value(serde_json::json!([
+            { "name": "net.minecraftforge:forge:1.20.1-47.2.0:client", "downloads": { "artifact": {
+                "url": "", "path": "net/minecraftforge/forge/1.20.1-47.2.0/forge-1.20.1-47.2.0-client.jar"
+            } } }
+        ]))
+        .expect("the libraries are valid");
+
+        assert!(resolver.downloads(&libraries).is_err_and(|error| error.contains("is missing")));
+
+        let installed = resolver.libraries_dir.join("net/minecraftforge/forge/1.20.1-47.2.0");
+        std::fs::create_dir_all(&installed).expect("the folder can be created");
+        std::fs::write(installed.join("forge-1.20.1-47.2.0-client.jar"), "jar").expect("the file can be written");
+
+        assert_eq!(resolver.downloads(&libraries), Ok(Vec::new()));
     }
 }

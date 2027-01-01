@@ -9,6 +9,7 @@ use api_types::{
 };
 
 use crate::features::projects::{browser, compatibility, dependencies, liked, management};
+use crate::system::activity;
 
 #[tauri::command]
 #[specta::specta]
@@ -40,7 +41,8 @@ pub async fn remove_project(profile: KableProfile, kable_project: KableProject) 
 #[tauri::command]
 #[specta::specta]
 pub async fn add_project_to_profile(profile: KableProfile, project: Project, version_id: Option<&str>) -> Result<KableProject, String> {
-    management::add_project_to_profile(profile, project, version_id).await
+    let title = format!("Installing {}", project.title);
+    activity::run(title, management::add_project_to_profile(profile, project, version_id)).await
 }
 
 #[tauri::command]
@@ -58,13 +60,15 @@ pub async fn check_for_updates(profile: KableProfile, project_type: ProjectType)
 #[tauri::command]
 #[specta::specta]
 pub async fn update_project(profile: KableProfile, kable_project: KableProject, version_id: Option<&str>) -> Result<KableProject, String> {
-    management::update_project(profile, kable_project, version_id).await
+    let title = format!("Updating {}", kable_project.project.title);
+    activity::run(title, management::update_project(profile, kable_project, version_id)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn update_all_projects(profile: KableProfile, project_type: ProjectType) -> Result<Vec<KableProject>, String> {
-    management::update_all_projects(profile, project_type).await
+    let title = format!("Updating projects of {}", profile.metadata.name);
+    activity::run(title, management::update_all_projects(profile, project_type)).await
 }
 
 #[tauri::command]
@@ -76,7 +80,8 @@ pub async fn check_mod_compatibility(profile: KableProfile) -> Result<Compatibil
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_compatibility_changes(profile: KableProfile, changes: Vec<CompatibilityChange>) -> Result<(), String> {
-    compatibility::apply_compatibility_changes(profile, changes).await
+    let title = format!("Fixing mods of {}", profile.metadata.name);
+    activity::run(title, compatibility::apply_compatibility_changes(profile, changes)).await
 }
 
 #[tauri::command]
@@ -131,20 +136,20 @@ pub async fn list_liked_projects() -> Result<Vec<Project>, String> {
     liked::list_liked_projects().await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
-pub fn like_project(project_id: String, project_type: String) -> Result<bool, String> {
+pub fn like_project(project_id: String, project_type: ProjectType) -> Result<bool, String> {
     liked::like_project(project_id, project_type)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
-pub fn unlike_project(project_id: String, project_type: String) -> Result<bool, String> {
-    liked::unlike_project(&project_id, &project_type)
+pub fn unlike_project(project_id: String, project_type: ProjectType) -> Result<bool, String> {
+    liked::unlike_project(&project_id, project_type)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
-pub fn toggle_like(project_id: String, project_type: String) -> Result<bool, String> {
+pub fn toggle_like(project_id: String, project_type: ProjectType) -> Result<bool, String> {
     liked::toggle_like(project_id, project_type)
 }

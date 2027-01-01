@@ -1,113 +1,120 @@
-// secure_token.rs
-// Cross-platform AES encryption for sensitive tokens
-// Key is generated per user and stored in the Kable app directory with restricted permissions
+//! Encrypts tokens before they are saved.
+//!
+//! The key is kept in the keyring of the operating system. Only without a working keyring it is saved as a file
+//! in Kable's folder, because a key next to the data it protects is of little use.
 
-use crate::system::fs::create_dir;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, Key, KeyInit, Nonce};
-use base64::Engine;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use keyring::Entry;
 use rand::rngs::OsRng;
 use rand::RngCore;
-use std::fs::OpenOptions;
-use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+use tokio::sync::OnceCell;
 
 const KEY_FILENAME: &str = "token.key";
 const NONCE_SIZE: usize = 12;
 const KEY_SIZE: usize = 32;
 
-/// Get the path to the key file in the Kable app directory.
-///
-/// Prefer the crate helper `get_kable_launcher_dir()` when available so the
-/// location is centralized; fall back to the legacy platform-specific logic
-/// if that helper fails for any reason.
-fn get_key_path() -> PathBuf {
-    // Try to reuse the helper in `lib.rs` which returns the kable launcher dir.
-    if let Ok(dir) = crate::system::fs::launcher_dir() {
-        return dir.join(KEY_FILENAME);
-    }
+type KeyBytes = [u8; KEY_SIZE];
 
-    // Fallback to the legacy logic if helper isn't available or fails.
-    let home_dir = dirs::home_dir().expect("Could not find home directory");
-    #[cfg(target_os = "windows")]
-    let kable_dir = home_dir.join("AppData").join("Roaming").join("kable-launcher");
-    #[cfg(target_os = "macos")]
-    let kable_dir = home_dir.join("Library").join("Application Support").join("kable-launcher");
-    #[cfg(target_os = "linux")]
-    let kable_dir = home_dir.join(".kable-launcher");
-    kable_dir.join(KEY_FILENAME)
+/// The key does not change while Kable runs.
+static KEY: OnceCell<KeyBytes> = OnceCell::const_new();
+
+async fn key() -> Result<&'static KeyBytes, String> {
+    KEY.get_or_try_init(|| async {
+        tokio::task::spawn_blocking(get_or_create_key)
+            .await
+            .map_err(|error| format!("Reading the token key was interrupted: {error}"))?
+    })
+    .await
 }
 
-/// Generate and store a new random key if not present
-async fn get_or_create_key() -> std::io::Result<[u8; KEY_SIZE]> {
-    // First try OS keyring for improved security
-    if let Ok(entry) = Entry::new("kable", KEY_FILENAME) {
-        if let Ok(stored) = entry.get_password() {
-            // Stored as base64
-            if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(&stored) {
-                if decoded.len() == KEY_SIZE {
-                    let mut key = [0u8; KEY_SIZE];
-                    key.copy_from_slice(&decoded);
-                    return Ok(key);
-                }
-            }
-        }
-    }
+fn get_or_create_key() -> Result<KeyBytes, String> {
+    let path: PathBuf = crate::system::fs::launcher_dir()?.join(KEY_FILENAME);
+    let file_key = read_key_file(&path)?;
 
-    // Fallback to file-backed key
-    let key_path = get_key_path();
-    if key_path.exists() {
-        let mut key = [0u8; KEY_SIZE];
-        let mut file = OpenOptions::new().read(true).open(&key_path)?;
-        file.read_exact(&mut key)?;
+    let entry = match Entry::new("kable", KEY_FILENAME) {
+        Ok(entry) => entry,
+        Err(_) => return file_key.map_or_else(|| create_key_file(&path), Ok),
+    };
+
+    if let Some(key) = entry.get_password().ok().and_then(|stored| decode_key(&stored)) {
+        // Older versions always saved a copy next to the encrypted tokens.
+        if file_key == Some(key) {
+            remove_key_file(&path);
+        }
+
         return Ok(key);
     }
 
-    // Generate a new key and attempt to store it in the keyring. If keyring
-    // storage fails, persist to disk as a fallback.
+    let key = file_key.unwrap_or_else(random_key);
+    let is_stored =
+        entry.set_password(&STANDARD.encode(key)).is_ok() && entry.get_password().ok().and_then(|stored| decode_key(&stored)) == Some(key);
+
+    if is_stored {
+        if file_key.is_some() {
+            remove_key_file(&path);
+        }
+    } else if file_key.is_none() {
+        write_key_file(&path, &key)?;
+    }
+
+    Ok(key)
+}
+
+fn random_key() -> KeyBytes {
     let mut key = [0u8; KEY_SIZE];
     OsRng.fill_bytes(&mut key);
+    key
+}
 
-    // Try to store base64-encoded key in OS keyring
-    let encoded = base64::engine::general_purpose::STANDARD.encode(key);
-    if let Ok(entry) = Entry::new("kable", KEY_FILENAME) {
-        if entry.set_password(&encoded).is_ok() {
-            // Also try to persist a file-backed copy so the token.key file exists
-            // (helps debugging and environments where keyring is not accessible).
-            if let Some(parent) = key_path.parent() {
-                if let Err(e) = create_dir(parent).await {
-                    eprintln!("Failed to create key parent dir for fallback write: {}", e);
-                } else if let Ok(mut file) = OpenOptions::new().write(true).create(true).truncate(false).open(&key_path) {
-                    if let Err(e) = file.write_all(&key) {
-                        eprintln!("Failed to write fallback key file: {}", e);
-                    }
-                }
-            }
-            return Ok(key);
-        }
-    }
+fn decode_key(stored: &str) -> Option<KeyBytes> {
+    STANDARD.decode(stored).ok()?.try_into().ok()
+}
 
-    // Persist to file as fallback
-    if let Some(parent) = key_path.parent() {
-        crate::system::fs::create_dir(parent).await.map_err(std::io::Error::other)?;
+fn read_key_file(path: &Path) -> Result<Option<KeyBytes>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.try_into().map(Some).map_err(|_| format!("The token key {} is damaged", path.display())),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Failed to read the token key {}: {error}", path.display())),
     }
-    let mut file = OpenOptions::new().write(true).create(true).truncate(true).open(&key_path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = file.metadata()?.permissions();
-        perms.set_mode(0o600);
-        file.set_permissions(perms)?;
-    }
-    file.write_all(&key)?;
+}
+
+fn create_key_file(path: &Path) -> Result<KeyBytes, String> {
+    let key = random_key();
+    write_key_file(path, &key)?;
     Ok(key)
+}
+
+fn write_key_file(path: &Path, key: &KeyBytes) -> Result<(), String> {
+    let describe = |error: std::io::Error| format!("Failed to save the token key {}: {error}", path.display());
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(describe)?;
+    }
+
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+
+    // Set at creation, so that others can't read it for even a moment.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+    options.open(path).and_then(|mut file| file.write_all(key)).map_err(describe)
+}
+
+fn remove_key_file(path: &Path) {
+    if let Err(error) = std::fs::remove_file(path) {
+        crate::Logger::warn(&format!("Failed to remove the copy of the token key {}: {error}", path.display()), None);
+    }
 }
 
 /// Encrypt a token string
 pub async fn encrypt_token(token: &str) -> Result<String, String> {
-    let key_bytes = get_or_create_key().await.map_err(|e| format!("Key error: {}", e))?;
-    let key = Key::<Aes256Gcm>::from_slice(&key_bytes);
+    let key_bytes = key().await?;
+    let key = Key::<Aes256Gcm>::from_slice(key_bytes);
     let cipher = Aes256Gcm::new(key);
     let mut nonce_bytes = [0u8; NONCE_SIZE];
     OsRng.fill_bytes(&mut nonce_bytes);
@@ -117,15 +124,15 @@ pub async fn encrypt_token(token: &str) -> Result<String, String> {
     let mut combined = Vec::with_capacity(NONCE_SIZE + ciphertext.len());
     combined.extend_from_slice(&nonce_bytes);
     combined.extend_from_slice(&ciphertext);
-    Ok(base64::engine::general_purpose::STANDARD.encode(&combined))
+    Ok(STANDARD.encode(&combined))
 }
 
 /// Decrypt a token string
 pub async fn decrypt_token(data: &str) -> Result<String, String> {
-    let key_bytes = get_or_create_key().await.map_err(|e| format!("Key error: {}", e))?;
-    let key = Key::<Aes256Gcm>::from_slice(&key_bytes);
+    let key_bytes = key().await?;
+    let key = Key::<Aes256Gcm>::from_slice(key_bytes);
     let cipher = Aes256Gcm::new(key);
-    let combined = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| format!("Base64 decode error: {}", e))?;
+    let combined = STANDARD.decode(data).map_err(|e| format!("Base64 decode error: {}", e))?;
     if combined.len() < NONCE_SIZE {
         return Err("Invalid encrypted token format".to_string());
     }

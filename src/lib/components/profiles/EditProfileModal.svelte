@@ -53,8 +53,7 @@ function selectLoaderVersion(id: string): void {
 }
 
 function loaderVersionLabel(version: ProfileVersion): string {
-  // NeoForge's loader_version lacks the part that stands for the Minecraft version.
-  const label = version.loader === "neo_forge" ? version.id.replace(/^neoforge-/, "") : (version.loader_version ?? version.id);
+  const label = version.loader_version ?? version.id;
   const notes = [];
 
   if (version.id === loaderVersions[0]?.id) notes.push("latest");
@@ -370,7 +369,7 @@ function cancelEdit() {
         </button>
       </div>
 
-      <!-- TODO: Add proper escaping -->
+      <!-- `highlightJson` escapes everything except its own tags. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       <pre class="json-preview"><code>{@html highlightedJson}</code></pre>
     </section>

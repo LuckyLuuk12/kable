@@ -1,10 +1,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt;
 
 use crate::Timestamp;
 
-#[derive(Debug, Serialize, Deserialize, Clone, specta::Type)]
+#[derive(Serialize, Deserialize, Clone, specta::Type)]
 pub struct DeviceCodeResponse {
     pub device_code: String,
     pub user_code: String,
@@ -13,7 +14,7 @@ pub struct DeviceCodeResponse {
     pub interval: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, specta::Type)]
+#[derive(Serialize, Deserialize, Clone, specta::Type)]
 pub struct MicrosoftToken {
     pub access_token: String,
     pub expires_at: Timestamp,
@@ -21,7 +22,7 @@ pub struct MicrosoftToken {
     pub refresh_token: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, specta::Type)]
+#[derive(Serialize, Deserialize, Clone, specta::Type)]
 pub struct KableAccount {
     pub access_token: String,
     pub access_token_expires_at: String,
@@ -63,6 +64,55 @@ pub struct KableAccountsJson {
     pub mojang_client_token: String,
 }
 
+// Secrets must not end up in logs, so types with them only print what identifies them.
+
+/// Printed instead of a secret.
+const REDACTED: &str = "<redacted>";
+
+impl fmt::Debug for DeviceCodeResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeviceCodeResponse")
+            .field("device_code", &REDACTED)
+            .field("user_code", &REDACTED)
+            .field("verification_uri", &self.verification_uri)
+            .field("expires_in", &self.expires_in)
+            .field("interval", &self.interval)
+            .finish()
+    }
+}
+
+impl fmt::Debug for MicrosoftToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MicrosoftToken")
+            .field("access_token", &REDACTED)
+            .field("expires_at", &self.expires_at)
+            .field("refresh_token", &self.refresh_token.as_ref().map(|_| REDACTED))
+            .finish()
+    }
+}
+
+impl fmt::Debug for KableAccount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KableAccount")
+            .field("local_id", &self.local_id)
+            .field("username", &self.username)
+            .field("access_token", &REDACTED)
+            .field("access_token_expires_at", &self.access_token_expires_at)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for LauncherAccount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LauncherAccount")
+            .field("local_id", &self.local_id)
+            .field("username", &self.username)
+            .field("access_token", &REDACTED)
+            .field("access_token_expires_at", &self.access_token_expires_at)
+            .finish_non_exhaustive()
+    }
+}
+
 // ? Official launcher types:
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -72,7 +122,7 @@ pub struct LauncherAccountsJson {
     pub mojang_client_token: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherAccount {
     pub access_token: String,
@@ -91,6 +141,7 @@ pub struct LauncherAccount {
     pub remote_id: String,
     #[serde(rename = "type")]
     pub account_type: String,
+    /// Spelled like this by the official launcher.
     pub user_properites: Vec<Option<String>>,
     pub username: String,
 }
@@ -157,5 +208,21 @@ impl From<LauncherAccountsJson> for KableAccountsJson {
             active_account_local_id,
             mojang_client_token: launcher_accounts_json.mojang_client_token,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_has_no_secrets() {
+        let token = MicrosoftToken {
+            access_token: "secret-access".to_string(),
+            expires_at: Timestamp(Utc::now()),
+            refresh_token: Some("secret-refresh".to_string()),
+        };
+
+        assert!(!format!("{token:?}").contains("secret"));
     }
 }

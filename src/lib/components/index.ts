@@ -1,4 +1,5 @@
 // Component exports
+export * from "./activity";
 export * from "./advanced";
 export * from "./auth";
 export * from "./logs";
@@ -14,6 +15,7 @@ export * from "./worlds";
 
 export { default as AdvertisementBanner } from "./AdvertisementBanner.svelte";
 export { default as AutoUpdater } from "./AutoUpdater.svelte";
+export { default as EventBackground } from "./EventBackground.svelte";
 export { default as Icon } from "./Icon.svelte";
 export { default as GameActionModal } from "./GameActionModal.svelte";
 export { default as Image } from "./Image.svelte";

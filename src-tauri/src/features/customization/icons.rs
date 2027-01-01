@@ -1,5 +1,5 @@
 use crate::constants::{CONFIG_DIR, ICONS_DIR};
-use crate::system::fs::{create_dir, launcher_dir, read_str};
+use crate::system::fs::{create_dir, launcher_dir, read_str, validate_name};
 use crate::{app_handle, Logger};
 use api_types::icons::IconTemplate;
 use std::fs;
@@ -93,7 +93,7 @@ pub async fn get_custom_icon_templates() -> Result<Vec<IconTemplate>, String> {
 /// Save a custom icon template
 pub async fn save_custom_icon_template(template: IconTemplate) -> Result<String, String> {
     let icons_dir = ensure_icons_dir().await?;
-    let template_name = template.name.clone();
+    let template_name = validate_name(&template.name)?.to_string();
     let template_path = icons_dir.join(format!("{}.json", template_name));
 
     let content = serde_json::to_string_pretty(&template).map_err(|e| format!("Failed to serialize template: {}", e))?;
@@ -104,9 +104,9 @@ pub async fn save_custom_icon_template(template: IconTemplate) -> Result<String,
 }
 
 /// Delete a custom icon template
-pub async fn delete_custom_icon_template(template_name: String) -> Result<(), String> {
+pub fn delete_custom_icon_template(template_name: String) -> Result<(), String> {
     let icons_dir = get_icons_dir()?;
-    let template_path = icons_dir.join(format!("{}.json", template_name));
+    let template_path = icons_dir.join(format!("{}.json", validate_name(&template_name)?));
 
     if template_path.exists() {
         fs::remove_file(template_path).map_err(|e| format!("Failed to delete template file: {}", e))?;
@@ -118,5 +118,5 @@ pub async fn delete_custom_icon_template(template_name: String) -> Result<(), St
 /// Open the icons directory in the system file explorer
 pub async fn open_icons_directory() -> Result<(), String> {
     let icons_dir = ensure_icons_dir().await?;
-    crate::system::fs::open_dir(icons_dir).await
+    crate::system::fs::open_dir(icons_dir)
 }

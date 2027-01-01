@@ -911,7 +911,7 @@ export class ProjectsService implements Service {
 
   async likeProject(
     projectId: string,
-    projectType: string,
+    projectType: ProjectType,
   ): Promise<boolean> {
     try {
       return await api.likeProject(projectId, projectType);
@@ -923,7 +923,7 @@ export class ProjectsService implements Service {
 
   async unlikeProject(
     projectId: string,
-    projectType: string,
+    projectType: ProjectType,
   ): Promise<boolean> {
     try {
       return await api.unlikeProject(projectId, projectType);
@@ -935,7 +935,7 @@ export class ProjectsService implements Service {
 
   async toggleLike(
     projectId: string,
-    projectType: string,
+    projectType: ProjectType,
   ): Promise<boolean> {
     try {
       return await api.toggleLike(projectId, projectType);

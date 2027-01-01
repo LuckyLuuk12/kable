@@ -221,11 +221,6 @@ export class UpdaterService implements Service {
     } catch (err) {
       const message = String(err);
 
-      if (message.includes("No update available") || message.includes("No updates available")) {
-        this.updateInfo = null;
-        return null;
-      }
-
       this.error = message;
 
       app.notificationService.error((includePrerelease ? "Failed to check for nightly launcher updates: " : "Failed to check for launcher updates: ") + message);

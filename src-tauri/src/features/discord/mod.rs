@@ -1,7 +1,6 @@
 use api_types::profiles::KableProfile;
 use once_cell::sync::Lazy;
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use discord_rich_presence::activity::{Activity, Assets, Timestamps};
 
@@ -125,7 +124,7 @@ pub fn set_enabled(enabled: bool) -> Result<(), String> {
 }
 
 pub fn set_playing(profile: &KableProfile) -> Result<(), String> {
-    let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i32;
+    let timestamp = chrono::Utc::now().timestamp() as i32;
 
     let profile_name = &profile.metadata.name;
     let version = &profile.version.minecraft_version.clone().unwrap_or_default(); // e.g. 1.20.1

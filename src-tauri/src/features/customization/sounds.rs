@@ -7,12 +7,12 @@ use zip::ZipArchive;
 
 type FsResult<T> = Result<T, String>;
 
-async fn sounds_dir() -> FsResult<PathBuf> {
+fn sounds_dir() -> FsResult<PathBuf> {
     Ok(fs::launcher_dir()?.join(CONFIG_DIR).join(SOUNDS_DIR))
 }
 
 async fn ensure_sounds_dir() -> FsResult<PathBuf> {
-    let dir = sounds_dir().await?;
+    let dir = sounds_dir()?;
     fs::create_dir(&dir).await?;
     Ok(dir)
 }
@@ -60,7 +60,7 @@ pub async fn get_soundpack_metadata(pack: String) -> FsResult<SoundpackMetadata>
 
     let base = ensure_sounds_dir().await?;
 
-    let folder = base.join(&pack);
+    let folder = base.join(fs::validate_name(&pack)?);
 
     if fs::exists(&folder).await? {
         let meta = folder.join(SOUNDPACK_FILE);
@@ -93,10 +93,10 @@ pub async fn load_soundpack_file(pack: String, file: String) -> FsResult<Vec<u8>
     }
 
     let base = ensure_sounds_dir().await?;
-    let folder = base.join(&pack);
+    let folder = base.join(fs::validate_name(&pack)?);
 
     if fs::exists(&folder).await? {
-        let path = folder.join(&file);
+        let path = folder.join(fs::validate_relative_path(&file)?);
         return fs::read(&path).await;
     }
 
@@ -137,7 +137,7 @@ pub async fn import_soundpack_zip(path: String) -> FsResult<String> {
 
     let parsed: SoundpackMetadata = serde_json::from_str(&content).map_err(|e| format!("invalid metadata: {}", e))?;
 
-    let name = parsed.name.clone();
+    let name = fs::validate_name(&parsed.name)?.to_string();
 
     let dest = base.join(format!("{}.zip", name));
 

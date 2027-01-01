@@ -150,6 +150,20 @@ pub struct DownloadArtifact {
     pub url: Option<String>,
 }
 
+impl DownloadArtifact {
+    pub fn file_download(&self, url: String, path: std::path::PathBuf) -> crate::system::download::FileDownload {
+        crate::system::download::FileDownload {
+            url,
+            path,
+            size: self.size.and_then(|size| u64::try_from(size).ok()),
+            sha1: self.sha1.clone(),
+            sha256: self.sha256.clone(),
+            sha512: self.sha512.clone(),
+            keep_existing: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Library {
@@ -183,7 +197,7 @@ pub struct Library {
     pub size: Option<i64>,
 
     #[serde(default)]
-    pub rules: Option<Vec<LibraryRule>>,
+    pub rules: Option<Vec<Rule>>,
 
     /// Retain loader-specific library metadata such as extract,
     /// include, or other properties not explicitly modeled here.
@@ -199,19 +213,6 @@ pub struct LibraryDownloads {
 
     #[serde(default)]
     pub classifiers: Option<HashMap<String, DownloadArtifact>>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryRule {
-    #[serde(default)]
-    pub action: Option<String>,
-
-    #[serde(default)]
-    pub os: Option<OsRule>,
-
-    #[serde(default)]
-    pub features: Option<HashMap<String, bool>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -12,8 +12,7 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             // TODO: make sure all commands are registered in lib.rs AND in typegen module
             // #region Accounts
             api::start_authentication,
-            api::poll_authentication,
-            api::authenticate,
+            api::complete_authentication,
             api::list_accounts,
             api::add_account,
             api::remove_account,
@@ -78,6 +77,8 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             // #endregion Profiles
             // #region Projects
             api::browse,
+            api::list_activities,
+            api::clear_finished_activities,
             api::list_profile_projects,
             api::remove_project,
             api::add_project_to_profile,

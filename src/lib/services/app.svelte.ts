@@ -1,6 +1,7 @@
 import { api } from "#lib";
 import { type ModalInstance } from "#lib/utils/modal.js";
 import type { Component } from "svelte";
+import { ActivityService } from "./activity.svelte";
 import { AuthService } from "./auth.svelte";
 import { CacheService } from "./cache.svelte";
 import { CustomizationService } from "./customization.svelte";
@@ -31,6 +32,7 @@ export interface Service {
 
 export class AppService {
   notificationService = new NotificationService();
+  activityService = new ActivityService();
   authService = new AuthService();
   customizationService = new CustomizationService();
   discordService = new DiscordService();
@@ -49,6 +51,7 @@ export class AppService {
   get services(): Service[] {
     return [
       this.notificationService,
+      this.activityService,
       this.customizationService,
       this.updaterService,
       this.authService,

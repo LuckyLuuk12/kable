@@ -14,7 +14,6 @@ use oauth2::{
     basic::BasicClient, AuthUrl, ClientId, DeviceAuthorizationUrl, Scope, StandardDeviceAuthorizationResponse, TokenResponse, TokenUrl,
 };
 use once_cell::sync::Lazy;
-use reqwest::Client;
 use std::collections::HashMap;
 use std::env::var;
 use std::sync::{Arc, Mutex};
@@ -52,9 +51,9 @@ pub async fn start_authentication() -> Result<DeviceCodeResponse, String> {
     // Load client ID from environment
     let client_id = get_client_id()?;
     let client = BasicClient::new(ClientId::new(client_id))
-        .set_auth_uri(AuthUrl::new(MSA_AUTHORIZE_URL.to_string()).unwrap())
-        .set_token_uri(TokenUrl::new(MSA_TOKEN_URL.to_string()).unwrap())
-        .set_device_authorization_url(DeviceAuthorizationUrl::new(DEVICE_CODE_URL.to_string()).unwrap());
+        .set_auth_uri(AuthUrl::new(MSA_AUTHORIZE_URL.to_string()).expect("the sign-in addresses are valid"))
+        .set_token_uri(TokenUrl::new(MSA_TOKEN_URL.to_string()).expect("the sign-in addresses are valid"))
+        .set_device_authorization_url(DeviceAuthorizationUrl::new(DEVICE_CODE_URL.to_string()).expect("the sign-in addresses are valid"));
     let details: StandardDeviceAuthorizationResponse = client
         .exchange_device_code()
         .add_scope(Scope::new(MSA_SCOPE.to_string()))
@@ -69,34 +68,27 @@ pub async fn start_authentication() -> Result<DeviceCodeResponse, String> {
         expires_in: details.expires_in().as_secs() as u32,
         interval: details.interval().as_secs() as u32,
     };
-    {
-        let mut storage = DEVICE_AUTH_STORAGE.lock().unwrap();
-        storage.insert(response.device_code.clone(), details);
-    }
+    DEVICE_AUTH_STORAGE.lock().expect("device code lock poisoned").insert(response.device_code.clone(), details);
+
     Ok(response)
 }
 
 pub async fn poll_authentication(device_code: String) -> Result<MicrosoftToken, String> {
     // Retrieve the stored device authorization response
-    let device_auth_response = {
-        let storage = DEVICE_AUTH_STORAGE.lock().unwrap();
-        storage.get(&device_code).cloned()
-    };
+    let device_auth_response = DEVICE_AUTH_STORAGE.lock().expect("device code lock poisoned").remove(&device_code);
+
     if let Some(details) = device_auth_response {
         let client_id = get_client_id()?;
         let token = BasicClient::new(ClientId::new(client_id))
-            .set_auth_uri(AuthUrl::new(MSA_AUTHORIZE_URL.to_string()).unwrap())
-            .set_token_uri(TokenUrl::new(MSA_TOKEN_URL.to_string()).unwrap())
-            .set_device_authorization_url(DeviceAuthorizationUrl::new(DEVICE_CODE_URL.to_string()).unwrap())
+            .set_auth_uri(AuthUrl::new(MSA_AUTHORIZE_URL.to_string()).expect("the sign-in addresses are valid"))
+            .set_token_uri(TokenUrl::new(MSA_TOKEN_URL.to_string()).expect("the sign-in addresses are valid"))
+            .set_device_authorization_url(
+                DeviceAuthorizationUrl::new(DEVICE_CODE_URL.to_string()).expect("the sign-in addresses are valid"),
+            )
             .exchange_device_access_token(&details)
             .request_async(&async_http_client, tokio::time::sleep, None)
             .await
-            .map_or(Err("Failed to exchange device code for access token".to_string()), Ok)?;
-        // Clean up stored device auth response
-        {
-            let mut storage = DEVICE_AUTH_STORAGE.lock().unwrap();
-            storage.remove(&device_code);
-        }
+            .map_err(|error| format!("Failed to exchange device code for access token: {error}"))?;
         let expires_in_secs = token.expires_in().map_or(3600, |d| d.as_secs() as i64);
         let expires_at = Utc::now() + Duration::seconds(expires_in_secs);
         return Ok(MicrosoftToken {
@@ -134,7 +126,7 @@ pub async fn refresh_microsoft_token(token: MicrosoftToken) -> Result<MicrosoftT
 }
 
 pub async fn fetch_minecraft_profile(access_token: &str) -> Result<MinecraftProfileResponse, String> {
-    let response = Client::new()
+    let response = crate::system::net::http()
         .get("https://api.minecraftservices.com/minecraft/profile")
         .bearer_auth(access_token)
         .send()

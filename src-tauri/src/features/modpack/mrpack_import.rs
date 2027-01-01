@@ -3,10 +3,11 @@ use api_types::{
     profiles::{KableProfile, ProfileVersion},
     projects::ProjectType,
 };
+use futures::{stream, StreamExt, TryStreamExt};
 use sha1::Sha1;
 use sha2::{Digest, Sha512};
 use std::{
-    fs::{self, File},
+    fs::File,
     io::Write,
     path::{Component, Path, PathBuf},
     time::Duration,
@@ -15,11 +16,21 @@ use std::{
 use crate::{
     features::{
         launcher::runtime::ensure_runtime_dir,
-        projects::management::{add_project, get_installed_project},
+        projects::{
+            management::{add_project, get_installed_project},
+            smart::normalize_loader,
+        },
     },
     integrations::modrinth::{ferinth_client::get_project, mrpack},
+    system::{
+        activity, download,
+        fs::{ensure_directory_without_symlinks, ensure_target_is_not_symlink, validate_relative_path},
+    },
     Logger,
 };
+
+/// Modpack files installed at the same time.
+const CONCURRENT_FILES: usize = 8;
 
 /// Import a Modrinth modpack into a candidate Kable profile.
 ///
@@ -55,13 +66,21 @@ pub async fn import_mrpack(archive_path: impl AsRef<Path>, mut profile: KablePro
 
     // Install manifest files first. Overrides are layered over them afterward,
     // as required by the Modrinth format.
-    for file in &manifest.files {
-        if !mrpack::is_client_file(file) {
-            continue;
-        }
+    activity::phase("Downloading modpack files");
 
-        install_manifest_file(&mut profile, file, &runtime_dir).await?;
+    let files: Vec<&ModpackFile> = manifest.files.iter().filter(|file| mrpack::is_client_file(file)).collect();
+
+    activity::plan(files.len(), files.iter().filter_map(|file| file.file_size).sum());
+
+    // Collected first, because the compiler can't prove that a stream with a borrowing closure is `Send`.
+    let installs: Vec<_> = files.into_iter().map(|file| install_manifest_file(&profile.id, file, &runtime_dir)).collect();
+    let installed: Vec<Option<(ProjectType, String)>> = stream::iter(installs).buffered(CONCURRENT_FILES).try_collect().await?;
+
+    for (project_type, filename) in installed.into_iter().flatten() {
+        enable_profile_project(&mut profile, project_type, &filename);
     }
+
+    activity::phase("Extracting modpack settings");
 
     mrpack::extract_client_overrides(archive_path, &runtime_dir)?;
 
@@ -121,30 +140,23 @@ fn validate_profile_dependencies(profile: &KableProfile, manifest: &ModpackManif
     Ok(())
 }
 
-fn normalize_loader(loader: &str) -> String {
-    match loader.trim().to_ascii_lowercase().replace(['_', '-', ' '], "").as_str() {
-        "irisfabric" | "irisfabricloader" | "fabric" | "quiltedfabric" => "fabric".to_string(),
-        "quilt" => "quilt".to_string(),
-        "neoforge" => "neoforge".to_string(),
-        "forge" => "forge".to_string(),
-        "vanilla" => "vanilla".to_string(),
-        other => other.to_string(),
-    }
-}
-
 /// Install a manifest file either through Kable's project manager or directly
 /// into the target profile runtime.
-async fn install_manifest_file(profile: &mut KableProfile, file: &ModpackFile, runtime_dir: &Path) -> Result<(), String> {
+///
+/// Returns the project to enable in the profile, if it became a managed one.
+async fn install_manifest_file(profile_id: &str, file: &ModpackFile, runtime_dir: &Path) -> Result<Option<(ProjectType, String)>, String> {
     // Project integration is only appropriate when the manifest path maps
     // directly to a managed project file and the manifest URL matches the
     // primary file of the exact declared project version.
     if let Some((project_id, version_id)) = file.downloads.iter().find_map(|url| parse_modrinth_cdn_url(url)) {
-        if try_install_managed_project(profile, file, &project_id, &version_id).await? {
-            return Ok(());
+        if let Some(installed) = try_install_managed_project(profile_id, file, &project_id, &version_id).await? {
+            return Ok(Some(installed));
         }
     }
 
-    install_direct_file(file, runtime_dir).await
+    install_direct_file(file, runtime_dir).await?;
+
+    Ok(None)
 }
 
 /// Extract project/version IDs from:
@@ -170,17 +182,17 @@ fn parse_modrinth_cdn_url(url: &str) -> Option<(String, String)> {
 
 /// Attempt to register a manifest file as a Kable-managed project.
 ///
-/// Returns Ok(false) when the file cannot safely be represented by the
+/// Returns `None` when the file cannot safely be represented by the
 /// existing project-management API, allowing the caller to install it
 /// directly at the manifest path instead.
 async fn try_install_managed_project(
-    profile: &mut KableProfile,
+    profile_id: &str,
     file: &ModpackFile,
     project_id: &str,
     version_id: &str,
-) -> Result<bool, String> {
+) -> Result<Option<(ProjectType, String)>, String> {
     let Some((project_type, filename)) = managed_project_path(&file.path) else {
-        return Ok(false);
+        return Ok(None);
     };
 
     let project = match get_project(project_id).await {
@@ -188,19 +200,19 @@ async fn try_install_managed_project(
         Err(error) => {
             Logger::debug_global(
                 &format!("Could not resolve Modrinth project {} for {:?}; installing it directly: {}", project_id, file.path, error),
-                Some(profile.id.as_str()),
+                Some(profile_id),
             );
 
-            return Ok(false);
+            return Ok(None);
         }
     };
 
     if project.project_id != project_id || project.project_type != project_type {
-        return Ok(false);
+        return Ok(None);
     }
 
     let Some(version) = project.versions.iter().find(|version| version.id == version_id) else {
-        return Ok(false);
+        return Ok(None);
     };
 
     // add_project() installs the primary version file. Only use it if that is
@@ -213,15 +225,15 @@ async fn try_install_managed_project(
     });
 
     if matching_primary_file.is_none() {
-        return Ok(false);
+        return Ok(None);
     }
 
     // Reuse an identical installation when it already exists.
     if let Some(installed) = get_installed_project(project_type, &filename).await? {
         if installed.project.project_id == project_id && installed.version_id == version_id {
-            enable_profile_project(profile, project_type, &installed.filename);
+            activity::skip(file.file_size);
 
-            return Ok(true);
+            return Ok(Some((project_type, installed.filename)));
         }
     }
 
@@ -236,9 +248,7 @@ async fn try_install_managed_project(
         ));
     }
 
-    enable_profile_project(profile, project_type, &installed.filename);
-
-    Ok(true)
+    Ok(Some((project_type, installed.filename)))
 }
 
 /// Only direct files in the conventional project folders are eligible for
@@ -286,7 +296,7 @@ fn manifest_hashes_match(file: &ModpackFile, project_hashes: &api_types::project
 
 /// Build a download client that refuses redirects away from HTTPS.
 fn https_download_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    crate::system::net::client_builder()
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" {
                 return attempt.error("Refusing an HTTPS-to-HTTP redirect");
@@ -304,6 +314,7 @@ async fn install_direct_file(file: &ModpackFile, runtime_dir: &Path) -> Result<(
     let relative_path = validate_relative_path(&file.path)?;
     let target = runtime_dir.join(relative_path);
 
+    let file_name = file.path.rsplit('/').next().unwrap_or(&file.path);
     let client = https_download_client()?;
     let mut last_error = None;
 
@@ -325,7 +336,7 @@ async fn install_direct_file(file: &ModpackFile, runtime_dir: &Path) -> Result<(
                 .error_for_status()
                 .map_err(|error| format!("Download returned an unsuccessful status: {error}"))?;
 
-            let bytes = response.bytes().await.map_err(|error| format!("Failed to read downloaded file: {error}"))?;
+            let bytes = download::read_body(response, file_name, file.file_size).await?;
 
             if let Some(expected_size) = file.file_size {
                 if bytes.len() as u64 != expected_size {
@@ -387,72 +398,6 @@ fn write_runtime_file(runtime_dir: &Path, target: &Path, bytes: &[u8]) -> Result
     let mut output = File::create(target).map_err(|error| format!("Failed to create {}: {error}", target.display()))?;
 
     output.write_all(bytes).map_err(|error| format!("Failed to write {}: {error}", target.display()))
-}
-
-fn validate_relative_path(path: &str) -> Result<PathBuf, String> {
-    if path.is_empty()
-        || path.starts_with('/')
-        || path.starts_with('\\')
-        || path.contains('\\')
-        || path.contains(':')
-        || path.contains('\0')
-    {
-        return Err(format!("Unsafe modpack file path: {path:?}"));
-    }
-
-    let mut result = PathBuf::new();
-
-    for component in Path::new(path).components() {
-        match component {
-            Component::Normal(part) => result.push(part),
-            _ => return Err(format!("Unsafe modpack file path: {path:?}")),
-        }
-    }
-
-    if result.as_os_str().is_empty() {
-        return Err(format!("Empty modpack file path: {path:?}"));
-    }
-
-    Ok(result)
-}
-
-fn ensure_directory_without_symlinks(path: &Path) -> Result<(), String> {
-    let mut current = PathBuf::new();
-
-    for component in path.components() {
-        current.push(component.as_os_str());
-
-        match fs::symlink_metadata(&current) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() {
-                    return Err(format!("Refusing to write through symbolic link: {}", current.display()));
-                }
-
-                if !metadata.is_dir() {
-                    return Err(format!("Expected a directory: {}", current.display()));
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                fs::create_dir(&current)
-                    .map_err(|create_error| format!("Failed to create directory {}: {create_error}", current.display()))?;
-            }
-            Err(error) => {
-                return Err(format!("Failed to inspect directory {}: {error}", current.display()));
-            }
-        }
-    }
-
-    Ok(())
-}
-
-fn ensure_target_is_not_symlink(path: &Path) -> Result<(), String> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err(format!("Refusing to overwrite symbolic link: {}", path.display())),
-        Ok(metadata) if metadata.is_dir() => Err(format!("File target conflicts with directory: {}", path.display())),
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("Failed to inspect file target {}: {error}", path.display())),
-    }
 }
 
 /// Find the exact Kable version matching the Minecraft and loader dependencies
@@ -547,6 +492,8 @@ pub async fn download_mrpack_archive(url: &str) -> Result<PathBuf, String> {
         return Err("Modpack URL has no hostname".to_string());
     }
 
+    activity::phase("Downloading modpack");
+
     let client = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
@@ -585,6 +532,7 @@ pub async fn download_mrpack_archive(url: &str) -> Result<PathBuf, String> {
             .await
             .map_err(|error| format!("Failed to create temporary modpack archive {}: {error}", target.display()))?;
 
+        let transfer = activity::Transfer::start("Modpack", None, response.content_length());
         let mut total_bytes = 0_u64;
 
         while let Some(chunk) = response.chunk().await.map_err(|error| format!("Failed to read modpack download: {error}"))? {
@@ -594,10 +542,14 @@ pub async fn download_mrpack_archive(url: &str) -> Result<PathBuf, String> {
                 return Err(format!("Modpack archive exceeds the maximum allowed size of {} MiB", MAX_ARCHIVE_SIZE / (1024 * 1024)));
             }
 
+            transfer.advance(chunk.len());
+
             output.write_all(&chunk).await.map_err(|error| format!("Failed to write temporary modpack archive: {error}"))?;
         }
 
         output.flush().await.map_err(|error| format!("Failed to flush modpack archive: {error}"))?;
+
+        transfer.finish();
 
         Ok::<(), String>(())
     }
@@ -617,7 +569,7 @@ pub async fn download_mrpack_archive(url: &str) -> Result<PathBuf, String> {
 /// the returned profile after the import has completed, rather than writing
 /// profile JSON once for every managed project.
 fn enable_profile_project(profile: &mut KableProfile, project_type: ProjectType, filename: &str) {
-    let mut projects = profile.settings.from(project_type);
+    let mut projects = profile.settings.projects(project_type);
     projects.enable(filename.to_string());
     profile.settings.set_projects(project_type, projects);
 }

@@ -1,0 +1,16 @@
+{
+  "name": "new-year",
+  "version": "1.0.0",
+  "author": "Kable",
+  "sounds": {
+    "success": "success.mp3",
+    "notification": "notification.mp3",
+    "launch": "launch.mp3",
+    "hover": "hover.mp3"
+  },
+  "music": {
+    "menu": [
+      "music/midnight-skyline.mp3"
+    ]
+  }
+}

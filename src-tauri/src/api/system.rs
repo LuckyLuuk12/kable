@@ -3,19 +3,19 @@ use crate::system::{fs, java, net, processes, tray};
 #[tauri::command]
 #[specta::specta]
 pub async fn open_url(url: String) -> Result<(), String> {
-    net::open_url(url).await
+    net::open_url(url)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(path: String) -> Result<(), String> {
-    fs::open_path(path).await
+    fs::open_path(path)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn get_max_ram() -> Result<u32, String> {
-    java::get_max_ram().await
+    java::get_max_ram()
 }
 
 #[tauri::command]
