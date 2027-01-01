@@ -461,7 +461,7 @@ onDestroy(() => {
 
       {#if !autoScroll}
         <button class="btn btn-link btn-sm" onclick={scrollToBottom}>
-          <Icon name="arrow-down" size="sm" forceType="svg" />
+          <Icon name="arrow-down" size="sm" />
           Jump to bottom
         </button>
       {/if}
@@ -470,7 +470,7 @@ onDestroy(() => {
     <div class="status-right">
       {#if autoScroll}
         <span class="auto-scroll-indicator">
-          <Icon name="refresh" size="sm" forceType="svg" />
+          <Icon name="refresh" size="sm" />
           Auto-scroll
         </span>
       {/if}

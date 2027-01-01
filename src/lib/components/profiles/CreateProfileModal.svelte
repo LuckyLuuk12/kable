@@ -355,13 +355,13 @@ function cancel() {
     </div>
 
     <button use:clickSound type="button" class="close-button" aria-label="Close" onclick={cancel} disabled={isCreating}>
-      <Icon name="x" size="sm" forceType="svg" />
+      <Icon name="x" size="sm" />
     </button>
   </header>
 
   {#if errorMessage}
     <div class="error-message" role="alert">
-      <Icon name="alert-circle" size="sm" forceType="svg" />
+      <Icon name="alert-circle" size="sm" />
       <span>{errorMessage}</span>
     </div>
   {/if}
@@ -443,7 +443,7 @@ function cancel() {
                   >
                     <span>{version.id}</span>
                     {#if selectedVersionId === version.id}
-                      <Icon name="check" size="sm" forceType="svg" />
+                      <Icon name="check" size="sm" />
                     {/if}
                   </button>
                 {/each}
@@ -532,7 +532,7 @@ function cancel() {
                       disabled={isCreating || index === 0}
                       onclick={() => moveSource(source.id, -1)}
                     >
-                      <Icon name="chevron-up" size="sm" forceType="svg" />
+                      <Icon name="chevron-up" size="sm" />
                     </button>
 
                     <button
@@ -544,7 +544,7 @@ function cancel() {
                       disabled={isCreating || index === sources.length - 1}
                       onclick={() => moveSource(source.id, 1)}
                     >
-                      <Icon name="chevron-down" size="sm" forceType="svg" />
+                      <Icon name="chevron-down" size="sm" />
                     </button>
 
                     <button
@@ -556,7 +556,7 @@ function cancel() {
                       disabled={isCreating}
                       onclick={() => removeSource(source.id)}
                     >
-                      <Icon name="delete" size="sm" forceType="svg" />
+                      <Icon name="delete" size="sm" />
                     </button>
                   </div>
                 </div>
@@ -630,7 +630,7 @@ function cancel() {
                           disabled={isCreating}
                           onclick={() => (source.path = null)}
                         >
-                          <Icon name="x" size="sm" forceType="svg" />
+                          <Icon name="x" size="sm" />
                         </button>
                       {/if}
                     </div>
@@ -650,17 +650,17 @@ function cancel() {
 
           <div class="add-source-buttons">
             <button use:clickSound type="button" class="btn btn-secondary" onclick={() => addSource("profile")} disabled={isCreating}>
-              <Icon name="plus" size="sm" forceType="svg" />
+              <Icon name="plus" size="sm" />
               Existing profile
             </button>
 
             <button use:clickSound type="button" class="btn btn-secondary" onclick={() => addSource("zip")} disabled={isCreating}>
-              <Icon name="plus" size="sm" forceType="svg" />
+              <Icon name="plus" size="sm" />
               Kable Profile ZIP
             </button>
 
             <button use:clickSound type="button" class="btn btn-secondary" onclick={() => addSource("mrpack")} disabled={isCreating}>
-              <Icon name="plus" size="sm" forceType="svg" />
+              <Icon name="plus" size="sm" />
               Modrinth modpack
             </button>
           </div>
@@ -721,10 +721,10 @@ function cancel() {
 
         <button use:successSound type="submit" class="btn btn-primary" disabled={!canCreate}>
           {#if isCreating}
-            <Icon name="refresh" size="sm" className="spin" forceType="svg" />
+            <Icon name="refresh" size="sm" className="spin" />
             Creating...
           {:else}
-            <Icon name="plus" size="sm" forceType="svg" />
+            <Icon name="plus" size="sm" />
             Create installation
           {/if}
         </button>

@@ -53,10 +53,10 @@ async function applyCape(capeId: string | null): Promise<void> {
 <section class="cape-selection" aria-label="Cape library">
   {#if error || skinsService.error}
     <div class="error-message" role="alert">
-      <Icon name="alert" forceType="svg" size="sm" />
+      <Icon name="alert" size="sm" />
       <span>{error || skinsService.error}</span>
       <button type="button" class="icon-button" onclick={dismissError} aria-label="Dismiss error">
-        <Icon name="close" forceType="svg" size="sm" />
+        <Icon name="close" size="sm" />
       </button>
     </div>
   {/if}
@@ -76,7 +76,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
   {#if !accountAvailable}
     <div class="account-notice">
-      <Icon name="info" forceType="svg" size="sm" />
+      <Icon name="info" size="sm" />
       Sign in to a Minecraft account to change your equipped cape.
     </div>
   {/if}
@@ -84,7 +84,7 @@ async function applyCape(capeId: string | null): Promise<void> {
   <div class="capes-grid">
     <button type="button" class="cape-card" class:active={!activeCape} onclick={() => applyCape(null)} disabled={loading || !accountAvailable} aria-pressed={!activeCape}>
       <div class="cape-image no-cape">
-        <Icon name="ban" forceType="svg" size="xl" />
+        <Icon name="ban" size="xl" />
       </div>
 
       <div class="cape-details">
@@ -110,7 +110,7 @@ async function applyCape(capeId: string | null): Promise<void> {
           {#if cape.url}
             <img src={cape.url} alt={capeName(cape)} loading="lazy" />
           {:else}
-            <Icon name="image" forceType="svg" size="xl" />
+            <Icon name="image" size="xl" />
           {/if}
         </div>
 
@@ -130,7 +130,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
   {#if capes.length === 0}
     <div class="empty-capes">
-      <Icon name="image" forceType="svg" size="xl" />
+      <Icon name="image" size="xl" />
       <p>No capes are available for this account.</p>
     </div>
   {/if}

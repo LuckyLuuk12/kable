@@ -265,7 +265,7 @@ export type AppearanceSettings = {
 	 */
 	theme?: string | null,
 	language?: Language,
-	/**  Selected icon template ID. `None` uses the default icon template. */
+	/**  Selected icon template ID. `None` uses the default one, Lucide. */
 	icon_template?: string | null,
 	custom_icon_templates?: IconTemplate[],
 	sound_settings?: SoundSettings,

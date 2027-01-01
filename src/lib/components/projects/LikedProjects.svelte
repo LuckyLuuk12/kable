@@ -208,13 +208,13 @@ $effect(() => {
 <div class="liked-projects">
   <div class="toolbar">
     <div class="search-container">
-      <Icon name="search" forceType="svg" size="sm" />
+      <Icon name="search" size="sm" />
 
       <input type="text" bind:value={searchQuery} placeholder="Search liked projects..." aria-label="Search liked projects" />
 
       {#if searchQuery}
         <button class="clear-search" type="button" onclick={() => (searchQuery = "")} aria-label="Clear search" title="Clear search">
-          <Icon name="x" forceType="svg" size="sm" />
+          <Icon name="x" size="sm" />
         </button>
       {/if}
     </div>
@@ -240,7 +240,7 @@ $effect(() => {
       aria-label="Refresh liked projects"
       title="Refresh liked projects"
     >
-      <Icon name="refresh" forceType="svg" size="sm" />
+      <Icon name="refresh" size="sm" />
     </button>
   </div>
 
@@ -256,7 +256,7 @@ $effect(() => {
 
   {#if loading}
     <div class="state-message">
-      <Icon name="loader-circle" forceType="svg" />
+      <Icon name="loader-circle" />
       <span>Loading liked projects...</span>
     </div>
   {:else if loadError}
@@ -268,7 +268,7 @@ $effect(() => {
     </div>
   {:else if visibleProjects.length === 0}
     <div class="state-message">
-      <Icon name="heart" forceType="svg" />
+      <Icon name="heart" />
 
       {#if debouncedSearchQuery}
         <span>No matching projects</span>
@@ -287,7 +287,7 @@ $effect(() => {
           <div class="project-actions">
             {#if isInstalled(project)}
               <span class="installed-label">
-                <Icon name="check" forceType="svg" size="sm" />
+                <Icon name="check" size="sm" />
                 Installed
               </span>
             {:else if profile}
@@ -304,7 +304,7 @@ $effect(() => {
               title="Remove from liked projects"
               aria-label={`Remove ${project.title} from liked projects`}
             >
-              <Icon name="delete" forceType="svg" size="sm" />
+              <Icon name="delete" size="sm" />
               <span>Remove</span>
             </button>
           </div>

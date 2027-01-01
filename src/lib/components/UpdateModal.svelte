@@ -145,7 +145,7 @@ function handleKeydown(event: KeyboardEvent): void {
       <div class="modal-header">
         <div class="header-content">
           <div class="update-icon">
-            <Icon name="arrow-up" size="lg" forceType="svg" />
+            <Icon name="arrow-up" size="lg" />
           </div>
 
           <div class="header-text">
@@ -164,7 +164,7 @@ function handleKeydown(event: KeyboardEvent): void {
         </div>
 
         <button class="close-btn" onclick={handleClose} use:clickSound disabled={isProcessing} aria-label="Close modal">
-          <Icon name="x" size="md" forceType="svg" />
+          <Icon name="x" size="md" />
         </button>
       </div>
 
@@ -190,14 +190,14 @@ function handleKeydown(event: KeyboardEvent): void {
         <div class="action-buttons">
           {#if ondownload}
             <button class="btn-download" onclick={handleDownload} use:clickSound disabled={isProcessing} title="Download update for later installation">
-              <Icon name="download" size="sm" forceType="svg" />
+              <Icon name="download" size="sm" />
               Download &amp; Install on Restart
             </button>
           {/if}
 
           {#if oninstallnow}
             <button class="btn-primary" onclick={handleInstallNow} use:successSound disabled={isProcessing} title="Install update and restart the application now">
-              <Icon name="check" size="sm" forceType="svg" />
+              <Icon name="check" size="sm" />
               {isProcessing ? "Installing..." : "Install Now"}
             </button>
           {/if}

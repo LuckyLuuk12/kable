@@ -231,7 +231,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 <section class="metrics-page">
   <div class="overview">
     <div class="stat">
-      <Icon name="memory" forceType="svg" size="sm" />
+      <Icon name="memory" size="sm" />
       <span class="stat-label">Used heap</span>
       <strong>{currentMetrics ? formatBytes(currentMetrics.usedBytes) : "Unavailable"}</strong>
     </div>
@@ -239,7 +239,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
     <span class="stat-divider"></span>
 
     <div class="stat">
-      <Icon name="hamburger" forceType="svg" size="sm" />
+      <Icon name="hamburger" size="sm" />
       <span class="stat-label">Allocated heap</span>
       <strong>{currentMetrics ? formatBytes(currentMetrics.totalBytes) : "—"}</strong>
     </div>
@@ -247,7 +247,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
     <span class="stat-divider"></span>
 
     <div class="stat">
-      <Icon name="settings" forceType="svg" size="sm" />
+      <Icon name="settings" size="sm" />
       <span class="stat-label">Heap limit</span>
       <strong>{currentMetrics ? formatBytes(currentMetrics.limitBytes) : "—"}</strong>
     </div>
@@ -265,11 +265,11 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
       {/if}
 
       <button class="action-btn" type="button" onclick={takeSample} title="Take a sample now" aria-label="Take a sample now">
-        <Icon name="refresh" forceType="svg" size="sm" />
+        <Icon name="refresh" size="sm" />
       </button>
 
       <button class="secondary-btn" type="button" onclick={toggleMonitoring}>
-        <Icon name={monitoring ? "pause" : "play"} forceType="svg" size="sm" />
+        <Icon name={monitoring ? "pause" : "play"} size="sm" />
         {monitoring ? "Pause" : "Resume"}
       </button>
     </div>
@@ -277,7 +277,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
   {#if !heapAvailable}
     <div class="notice-panel">
-      <Icon name="info" forceType="svg" size="lg" />
+      <Icon name="info" size="lg" />
       <div>
         <h2>JavaScript heap metrics unavailable</h2>
         <p>
@@ -290,7 +290,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
       <article class="metric-card">
         <div class="metric-heading">
           <span>Heap utilization</span>
-          <Icon name="wrench" forceType="svg" size="sm" />
+          <Icon name="wrench" size="sm" />
         </div>
 
         <strong class="metric-value">{currentMetrics?.usedPercent.toFixed(1) ?? "—"}%</strong>
@@ -314,7 +314,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
       <article class="metric-card">
         <div class="metric-heading">
           <span>Heap growth</span>
-          <Icon name="arrow-up" forceType="svg" size="sm" />
+          <Icon name="arrow-up" size="sm" />
         </div>
 
         <strong class={`metric-value ${growthClass(heapGrowthBytes)}`}>
@@ -329,7 +329,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
       <article class="metric-card">
         <div class="metric-heading">
           <span>Average used heap</span>
-          <Icon name="chart" forceType="svg" size="sm" />
+          <Icon name="chart" size="sm" />
         </div>
 
         <strong class="metric-value">{formatBytes(averageUsedBytes)}</strong>
@@ -342,7 +342,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
       <article class="metric-card">
         <div class="metric-heading">
           <span>Monitoring duration</span>
-          <Icon name="clock" forceType="svg" size="sm" />
+          <Icon name="clock" size="sm" />
         </div>
 
         <strong class="metric-value">{formatDuration(monitoringDuration)}</strong>
@@ -365,7 +365,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
       {#if samples.length < 2}
         <div class="chart-empty">
-          <Icon name="chart-no-axes-combined" forceType="svg" size="xl" />
+          <Icon name="chart-no-axes-combined" size="xl" />
           <p>Collecting samples…</p>
           <span>At least two samples are required to draw the chart.</span>
         </div>
@@ -433,23 +433,23 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
     <div class="diagnostic-actions">
       <button class="secondary-btn" type="button" onclick={downloadReport} disabled={samples.length === 0}>
-        <Icon name="download" forceType="svg" size="sm" />
+        <Icon name="download" size="sm" />
         Export history
       </button>
 
       <button class="secondary-btn" type="button" onclick={copyCurrentMetrics} disabled={!currentMetrics}>
-        <Icon name={copiedReport ? "check" : "copy"} forceType="svg" size="sm" />
+        <Icon name={copiedReport ? "check" : "copy"} size="sm" />
         {copiedReport ? "Copied" : "Copy current metrics"}
       </button>
 
       <button class="secondary-btn" type="button" onclick={resetHistory}>
-        <Icon name="refresh" forceType="svg" size="sm" />
+        <Icon name="refresh" size="sm" />
         Reset history
       </button>
     </div>
 
     <div class="diagnostic-note">
-      <Icon name="info" forceType="svg" size="md" />
+      <Icon name="info" size="md" />
       <p>
         Heap usage is not total process memory and does not reveal exactly how much memory is awaiting garbage collection. A rising trend alone does not prove a leak. Use
         WebView developer tools and compare heap snapshots after garbage collection to investigate retained objects.

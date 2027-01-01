@@ -120,7 +120,7 @@ function getToggleTitle(symlink: Symlink): string {
 
         {#if app.symlinkService.modifying}
           <span class="modifying-indicator" role="status">
-            <Icon name="load" forceType="svg" size="sm" />
+            <Icon name="load" size="sm" />
             Updating symlinks…
           </span>
         {/if}
@@ -139,11 +139,11 @@ function getToggleTitle(symlink: Symlink): string {
         title="Refresh symlinks"
         aria-label="Refresh symlinks"
       >
-        <Icon name="refresh" forceType="svg" size="sm" />
+        <Icon name="refresh" size="sm" />
       </button>
 
       <button class="primary-btn" type="button" onclick={openCreateModal} disabled={app.symlinkService.modifying}>
-        <Icon name="plus" forceType="svg" size="sm" />
+        <Icon name="plus" size="sm" />
         Create Symlink
       </button>
     </div>
@@ -151,14 +151,14 @@ function getToggleTitle(symlink: Symlink): string {
 
   {#if app.symlinkService.error}
     <div class="error-banner" role="alert">
-      <Icon name="alert" forceType="svg" size="sm" />
+      <Icon name="alert" size="sm" />
       <span>{app.symlinkService.error}</span>
     </div>
   {/if}
 
   {#if app.symlinkService.loading}
     <div class="state-panel">
-      <Icon name="load" forceType="svg" />
+      <Icon name="load" />
       <p>Loading symlinks...</p>
     </div>
   {:else if symlinks.length === 0}
@@ -168,7 +168,7 @@ function getToggleTitle(symlink: Symlink): string {
       <p>Create a symlink to link a source file or directory to a destination path.</p>
 
       <button class="primary-btn" type="button" onclick={openCreateModal} disabled={app.symlinkService.modifying}>
-        <Icon name="plus" forceType="svg" size="sm" />
+        <Icon name="plus" size="sm" />
         Create Symlink
       </button>
     </div>
@@ -199,14 +199,14 @@ function getToggleTitle(symlink: Symlink): string {
               <td class="path-cell">
                 <button class="path-btn" type="button" title={`Copy source path: ${symlink.source}`} onclick={() => copyPath(symlink.source)}>
                   <span>{symlink.source}</span>
-                  <Icon name="copy" forceType="svg" size="sm" />
+                  <Icon name="copy" size="sm" />
                 </button>
               </td>
 
               <td class="path-cell">
                 <button class="path-btn" type="button" title={`Copy destination path: ${symlink.destination}`} onclick={() => copyPath(symlink.destination)}>
                   <span>{symlink.destination}</span>
-                  <Icon name="copy" forceType="svg" size="sm" />
+                  <Icon name="copy" size="sm" />
                 </button>
               </td>
 
@@ -236,7 +236,7 @@ function getToggleTitle(symlink: Symlink): string {
                     aria-label="Edit symlink"
                     disabled={disabledReason !== null}
                   >
-                    <Icon name="edit" forceType="svg" />
+                    <Icon name="edit" />
                   </button>
 
                   <button
@@ -247,7 +247,7 @@ function getToggleTitle(symlink: Symlink): string {
                     aria-label={symlink.enabled ? "Disable symlink" : "Enable symlink"}
                     disabled={disabledReason !== null}
                   >
-                    <Icon name={symlink.enabled ? "eye-off" : "eye"} forceType="svg" />
+                    <Icon name={symlink.enabled ? "eye-off" : "eye"} />
                   </button>
 
                   <button
@@ -258,7 +258,7 @@ function getToggleTitle(symlink: Symlink): string {
                     aria-label="Remove symlink"
                     disabled={disabledReason !== null}
                   >
-                    <Icon name="delete" forceType="svg" />
+                    <Icon name="delete" />
                   </button>
                 </div>
               </td>
@@ -272,7 +272,7 @@ function getToggleTitle(symlink: Symlink): string {
 
 {#if copiedPath}
   <div class="copy-notification" role="status">
-    <Icon name="check" forceType="svg" size="sm" />
+    <Icon name="check" size="sm" />
     Path copied to clipboard
   </div>
 {/if}

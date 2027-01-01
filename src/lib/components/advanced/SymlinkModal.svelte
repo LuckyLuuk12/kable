@@ -153,7 +153,7 @@ async function submit(): Promise<void> {
               disabled={busy}
             />
             <button class="picker-button" type="button" title="Select source file" aria-label="Select source file" disabled={busy} onclick={() => void pickSourceFile()}>
-              <Icon name="file" forceType="svg" />
+              <Icon name="file" />
             </button>
             <button
               class="picker-button"
@@ -163,7 +163,7 @@ async function submit(): Promise<void> {
               disabled={busy}
               onclick={() => void pickSourceFolder()}
             >
-              <Icon name="folder" forceType="svg" />
+              <Icon name="folder" />
             </button>
           </div>
 
@@ -193,7 +193,7 @@ async function submit(): Promise<void> {
               disabled={busy}
               onclick={() => void pickDestinationFolder()}
             >
-              <Icon name="folder" forceType="svg" />
+              <Icon name="folder" />
             </button>
           </div>
 

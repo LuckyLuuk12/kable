@@ -116,7 +116,7 @@ $effect(() => {
     <div class="log-level-dropdown">
       <button type="button" class="dropdown-trigger" onclick={() => (showLogLevelDropdown = !showLogLevelDropdown)}>
         <span>Log Levels ({enabledLogLevelsCount}/4)</span>
-        <Icon name={showLogLevelDropdown ? "chevron-up" : "chevron-down"} size="sm" forceType="svg" />
+        <Icon name={showLogLevelDropdown ? "chevron-up" : "chevron-down"} size="sm" />
       </button>
 
       {#if showLogLevelDropdown}
@@ -148,7 +148,7 @@ $effect(() => {
     </label>
 
     <button class="btn btn-danger btn-sm" onclick={clearLogs} title="Clear current logs">
-      <Icon name="trash" size="sm" forceType="svg" />
+      <Icon name="trash" size="sm" />
       Clear
     </button>
   </div>

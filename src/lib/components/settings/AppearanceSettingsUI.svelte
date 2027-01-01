@@ -562,7 +562,7 @@ async function selectSoundpack(packName: string) {
               void selectIconTemplate(value || null);
             }}
           >
-            <option value="">Default</option>
+            <option value="">Default (Lucide)</option>
 
             {#each iconTemplates as template (template.id)}
               <option value={template.id}>{template.name}</option>

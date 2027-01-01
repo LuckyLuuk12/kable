@@ -164,20 +164,20 @@ function handleKeydown(event: KeyboardEvent): void {
       aria-busy={togglePending}
       onclick={toggle}
     >
-      <Icon name={enabled ? "error" : "success"} forceType="svg" />
+      <Icon name={enabled ? "error" : "success"} />
     </button>
 
     <button class="action-button" type="button" disabled={isBusy} title="Versions" aria-label={`Versions for ${project.project.title}`} onclick={showVersions}>
-      <Icon name="list" forceType="svg" />
+      <Icon name="list" />
     </button>
 
     <button class="action-button danger" type="button" disabled={!profile || isBusy} title="Uninstall" aria-label={`Uninstall ${project.project.title}`} onclick={remove}>
-      <Icon name="trash" forceType="svg" />
+      <Icon name="trash" />
     </button>
 
     {#if hasGallery}
       <button class="action-button" type="button" disabled={isBusy} title="Gallery" aria-label={`Gallery for ${project.project.title}`} onclick={showGallery}>
-        <Icon name="image" forceType="svg" />
+        <Icon name="image" />
       </button>
     {/if}
   </div>

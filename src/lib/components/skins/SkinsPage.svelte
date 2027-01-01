@@ -60,7 +60,7 @@ function dismissError(): void {
         aria-current={currentTab === "skins" ? "page" : undefined}
         onclick={() => (currentTab = "skins")}
       >
-        <Icon name="user" forceType="svg" size="sm" />
+        <Icon name="user" size="sm" />
         <span>Skins</span>
         <span class="tab-count">{accountSkins.length}</span>
       </button>
@@ -72,7 +72,7 @@ function dismissError(): void {
         aria-current={currentTab === "capes" ? "page" : undefined}
         onclick={() => (currentTab = "capes")}
       >
-        <Icon name="cape" forceType="svg" size="sm" />
+        <Icon name="cape" size="sm" />
         <span>Capes</span>
         <span class="tab-count">{capes.length}</span>
       </button>
@@ -84,7 +84,7 @@ function dismissError(): void {
         aria-current={currentTab === "editor" ? "page" : undefined}
         onclick={() => (currentTab = "editor")}
       >
-        <Icon name="edit" forceType="svg" size="sm" />
+        <Icon name="edit" size="sm" />
         <span>Editor</span>
       </button>
     </nav>
@@ -95,12 +95,12 @@ function dismissError(): void {
       </span>
 
       <button type="button" class="icon-button" onclick={refresh} disabled={loading} aria-label="Refresh skins and capes" title="Refresh">
-        <Icon name="refresh" forceType="svg" size="sm" />
+        <Icon name="refresh" size="sm" />
       </button>
 
       {#if currentTab === "skins"}
         <button type="button" class="action-button" onclick={() => window.dispatchEvent(new CustomEvent("kable:open-skin-upload"))}>
-          <Icon name="upload" forceType="svg" size="sm" />
+          <Icon name="upload" size="sm" />
           Upload skin
         </button>
       {/if}
@@ -109,10 +109,10 @@ function dismissError(): void {
 
   {#if error || skinsService.error}
     <div class="error-message" role="alert">
-      <Icon name="alert" forceType="svg" size="sm" />
+      <Icon name="alert" size="sm" />
       <span>{error || skinsService.error}</span>
       <button type="button" class="icon-button" onclick={dismissError} aria-label="Dismiss error">
-        <Icon name="close" forceType="svg" size="sm" />
+        <Icon name="close" size="sm" />
       </button>
     </div>
   {/if}

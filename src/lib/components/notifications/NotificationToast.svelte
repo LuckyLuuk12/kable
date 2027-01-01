@@ -66,7 +66,7 @@ const iconMap = {
   aria-live="polite"
 >
   <div class="notification-icon">
-    <Icon name={iconMap[notification.type]} size="sm" forceType="svg" />
+    <Icon name={iconMap[notification.type]} size="sm" />
   </div>
   <div class="notification-content">
     {#if notification.markdown}
@@ -77,7 +77,7 @@ const iconMap = {
     {/if}
   </div>
   <button class="notification-close" on:click={handleDismiss} aria-label="Dismiss notification">
-    <Icon name="x" size="sm" forceType="svg" />
+    <Icon name="x" size="sm" />
   </button>
 </div>
 

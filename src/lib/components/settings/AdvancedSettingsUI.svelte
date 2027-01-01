@@ -156,7 +156,7 @@ function scheduleSave() {
 
               <span class="collapse-toggle">
                 <button type="button" class="collapse-btn" onclick={() => (collapsed = !collapsed)} title={collapsed ? "Expand all" : "Collapse all"}>
-                  <Icon name={collapsed ? "chevron-down" : "chevron-up"} forceType="svg" />
+                  <Icon name={collapsed ? "chevron-down" : "chevron-up"} />
                 </button>
               </span>
             </div>
@@ -184,7 +184,7 @@ function scheduleSave() {
                     rows="1"></textarea>
 
                   <button type="button" class="remove-btn" onclick={() => removeExtra(i)} title="Remove">
-                    <Icon name="delete" forceType="svg" />
+                    <Icon name="delete" />
                   </button>
                 </div>
               {/each}

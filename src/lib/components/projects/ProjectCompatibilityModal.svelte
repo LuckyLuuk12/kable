@@ -76,7 +76,7 @@ async function apply(): Promise<void> {
     {#if iconUrl}
       <img src={iconUrl} alt="" loading="lazy" />
     {:else}
-      <span class="icon-placeholder"><Icon name="cube" forceType="svg" size="sm" /></span>
+      <span class="icon-placeholder"><Icon name="cube" size="sm" /></span>
     {/if}
 
     <div class="row-details">

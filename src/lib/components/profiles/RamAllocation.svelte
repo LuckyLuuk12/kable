@@ -361,7 +361,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
         </span>
 
         <span class="system-ram">
-          <Icon name="memory" forceType="svg" />
+          <Icon name="memory" />
           {formatRamDisplay(systemRam)} system RAM
         </span>
       </div>
@@ -380,7 +380,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
           aria-expanded={isRamPanelExpanded}
           onclick={() => (isRamPanelExpanded = false)}
         >
-          <Icon name="chevron-down" forceType="svg" />
+          <Icon name="chevron-down" />
         </button>
       </div>
     </div>
@@ -389,7 +389,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     <section class="ram-setting">
       <button type="button" class="setting-toggle" aria-expanded={isMinExpanded} onclick={() => (isMinExpanded = !isMinExpanded)}>
         <span class="setting-title">
-          <Icon name={isMinExpanded ? "chevron-down" : "chevron-right"} forceType="svg" />
+          <Icon name={isMinExpanded ? "chevron-down" : "chevron-right"} />
           <span class="setting-name">Minimum RAM</span>
         </span>
 
@@ -429,7 +429,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
                   disabled={isSaving || minRamAllocation + RAM_STEP > maxRamAllocation}
                   onclick={() => adjustMinRam(RAM_STEP)}
                 >
-                  <Icon name="chevron-up" forceType="svg" />
+                  <Icon name="chevron-up" />
                 </button>
                 <button
                   type="button"
@@ -438,7 +438,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
                   disabled={isSaving || minRamAllocation - RAM_STEP < MIN_RAM}
                   onclick={() => adjustMinRam(-RAM_STEP)}
                 >
-                  <Icon name="chevron-down" forceType="svg" />
+                  <Icon name="chevron-down" />
                 </button>
               </div>
 
@@ -486,7 +486,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     <section class="ram-setting">
       <button type="button" class="setting-toggle" aria-expanded={isMaxExpanded} onclick={() => (isMaxExpanded = !isMaxExpanded)}>
         <span class="setting-title">
-          <Icon name={isMaxExpanded ? "chevron-down" : "chevron-right"} forceType="svg" />
+          <Icon name={isMaxExpanded ? "chevron-down" : "chevron-right"} />
           <span class="setting-name">Maximum RAM</span>
         </span>
 
@@ -526,7 +526,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
                   disabled={isSaving || maxRamAllocation + RAM_STEP > maxRamLimit}
                   onclick={() => adjustMaxRam(RAM_STEP)}
                 >
-                  <Icon name="chevron-up" forceType="svg" />
+                  <Icon name="chevron-up" />
                 </button>
                 <button
                   type="button"
@@ -535,7 +535,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
                   disabled={isSaving || maxRamAllocation - RAM_STEP < minRamAllocation}
                   onclick={() => adjustMaxRam(-RAM_STEP)}
                 >
-                  <Icon name="chevron-down" forceType="svg" />
+                  <Icon name="chevron-down" />
                 </button>
               </div>
 
@@ -599,7 +599,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
       aria-expanded={isRamPanelExpanded}
       onclick={() => (isRamPanelExpanded = true)}
     >
-      <Icon name="memory" forceType="svg" />
+      <Icon name="memory" />
       <span>RAM</span>
       <span class="collapsed-ram-value">
         {formatRamDisplay(maxRamAllocation)}

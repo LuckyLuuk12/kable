@@ -224,7 +224,7 @@ function cancelEdit() {
             <img src={profile.metadata.icon} alt="Profile icon" />
           {:else}
             <span class="empty-icon">
-              <Icon name="image" forceType="svg" size="md" />
+              <Icon name="image" size="md" />
             </span>
           {/if}
 
@@ -243,11 +243,7 @@ function cancelEdit() {
           aria-label={profile.metadata.favorite ? "Remove from favorites" : "Add to favorites"}
           title={profile.metadata.favorite ? "Remove from favorites" : "Add to favorites"}
         >
-          {#if profile.metadata.favorite}
-            <Icon name="star" size="md" />
-          {:else}
-            <Icon name="star" forceType="svg" size="md" />
-          {/if}
+          <Icon name="star" size="md" filled={profile.metadata.favorite ?? false} />
         </button>
       </div>
 
@@ -364,7 +360,7 @@ function cancelEdit() {
           title="Copy the current JSON preview"
           aria-label="Copy profile JSON"
         >
-          <Icon name={copiedJson ? "check" : "copy"} forceType="svg" size="sm" />
+          <Icon name={copiedJson ? "check" : "copy"} size="sm" />
           <span>{copiedJson ? "Copied" : "Copy JSON"}</span>
         </button>
       </div>

@@ -19,20 +19,21 @@ import { onDestroy, onMount, type Snippet } from "svelte";
 
 let { children }: { children: Snippet } = $props();
 
-// Navigation items - conditionally include logs based on settings
+// Navigation items - conditionally include logs based on settings.
+// Each page has its own icon color, close to that of its emoji, to find it at a glance.
 let navItems = $derived([
-  { path: "/", label: "Home", icon: "home" },
-  { path: "/profiles", label: "Profiles", icon: "minecraft" },
-  { path: "/mods", label: "Mods", icon: "mods" },
-  { path: "/resourcepacks", label: "Resource Packs", icon: "image" },
-  { path: "/shaders", label: "Shaders", icon: "shaders" },
+  { path: "/", label: "Home", icon: "home", color: "#f87171" },
+  { path: "/profiles", label: "Profiles", icon: "minecraft", color: "#a78bfa" },
+  { path: "/mods", label: "Mods", icon: "mods", color: "#4ade80" },
+  { path: "/resourcepacks", label: "Resource Packs", icon: "image", color: "#fb923c" },
+  { path: "/shaders", label: "Shaders", icon: "shaders", color: "#facc15" },
   // { path: '/resources', label: 'Resources', icon: 'resources' },
-  { path: "/worlds", label: "Worlds", icon: "world" },
-  { path: "/skins", label: "Skins", icon: "profile" },
+  { path: "/worlds", label: "Worlds", icon: "world", color: "#60a5fa" },
+  { path: "/skins", label: "Skins", icon: "profile", color: "#f472b6" },
   // Only show logs if enabled in settings (default: true for developers)
-  ...(app.customizationService.settings?.advanced?.enable_advanced_features !== false ? [{ path: "/logs", label: "Logs", icon: "terminal" }] : []),
+  ...(app.customizationService.settings?.advanced?.enable_advanced_features !== false ? [{ path: "/logs", label: "Logs", icon: "terminal", color: "#22d3ee" }] : []),
   // Only show advanced page if enabled in settings (default: false)
-  ...(app.customizationService.settings?.advanced?.enable_advanced_features === true ? [{ path: "/advanced", label: "Advanced", icon: "wrench" }] : []),
+  ...(app.customizationService.settings?.advanced?.enable_advanced_features === true ? [{ path: "/advanced", label: "Advanced", icon: "wrench", color: "#94a3b8" }] : []),
 ]);
 
 // State for navigation collapse
@@ -174,7 +175,7 @@ onDestroy(() => {
               <PlayerHead size={40} account={activeAccount} />
             {/key}
           {:else}
-            <Icon name="user" size="md" forceType="svg" />
+            <Icon name="user" size="md" />
           {/if}
         </div>
         <div class="header-content" class:collapsed={isNavCollapsed}>
@@ -193,7 +194,7 @@ onDestroy(() => {
         aria-label={isNavCollapsed ? "Expand navigation" : "Collapse navigation"}
         data-title={isNavCollapsed ? "Expand navigation (Ctrl+B)" : "Collapse navigation (Ctrl+B)"}
       >
-        <Icon name={isNavCollapsed ? "arrow-right" : "arrow-left"} size="lg" forceType="svg" />
+        <Icon name={isNavCollapsed ? "arrow-right" : "arrow-left"} size="lg" />
       </button>
     </div>
 
@@ -205,6 +206,7 @@ onDestroy(() => {
           href={resolve(item.path as `worlds#${string}`)}
           class="nav-item"
           class:active={currentPath === item.path}
+          style:--nav-icon-color={item.color}
           data-title={item.label}
           aria-label={item.label}
         >
@@ -221,6 +223,7 @@ onDestroy(() => {
         href={resolve("/settings")}
         class="nav-item settings-item"
         class:active={currentPath === "/settings"}
+        style:--nav-icon-color="#b8b5d6"
         data-title="Settings"
         aria-label="Settings"
       >
@@ -392,8 +395,10 @@ onDestroy(() => {
     color: var(--text-white);
   }
 
+  // Emoji bring their own colors and ignore this one
   :global(.nav-icon) {
     flex-shrink: 0;
+    color: var(--nav-icon-color);
   }
 
   .label {

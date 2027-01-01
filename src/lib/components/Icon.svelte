@@ -8,7 +8,7 @@ custom icon types.
 @prop {string} name - The name/identifier of the icon to display
 @prop {'sm' | 'md' | 'lg' | 'xl'} [size='md'] - Icon size
 @prop {string} [className=''] - Additional CSS classes
-@prop {string} [forceType] - Optional icon type override
+@prop {boolean} [filled] - For icons that are switched on or off, such as a favorite star: whether it is on
 -->
 <script lang="ts">
 import { app, error, type IconData, type IconType, warn } from "#lib";
@@ -17,18 +17,19 @@ let {
   name,
   size = "md",
   className = "",
-  forceType = undefined,
+  filled = undefined,
 }: {
   name: string;
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
-  forceType?: string;
+  filled?: boolean;
 } = $props();
 
 type IconValue = IconData | string;
 
+// Empty until the template is loaded, so that no question mark flashes by.
 let iconData: IconValue | undefined = $state({
-  icon: "❓",
+  icon: "",
   type: "emoji",
 });
 
@@ -114,13 +115,12 @@ function isValidSvg(content: string): boolean {
 }
 
 /**
- * Re-resolve the icon when its name, forced type, or selected template
+ * Re-resolve the icon when its name or the selected template
  * changes. The request counter prevents stale asynchronous results from
  * overwriting a newer icon.
  */
 $effect(() => {
   const currentName = name;
-  const currentForceType = forceType;
 
   // Establish a reactive dependency on the active template.
   const currentTemplate = app.customizationService.selectedIconTemplate;
@@ -132,7 +132,7 @@ $effect(() => {
 
   async function loadIcon() {
     try {
-      const result = await app.customizationService.getIcon(currentName, currentForceType);
+      const result = await app.customizationService.getIcon(currentName);
 
       if (version !== requestVersion) return;
 
@@ -176,16 +176,16 @@ $effect(() => {
 </script>
 
 {#if type === "emoji"}
-  <span class="icon icon-emoji {sizeClasses[size]} {className}" role="img" aria-label={name}>{icon}</span>
+  <span class="icon icon-emoji {sizeClasses[size]} {className}" class:filled class:unfilled={filled === false} role="img" aria-label={name}>{icon}</span>
 {:else if type === "css_class"}
-  <i class="icon icon-fontawesome {icon} {sizeClasses[size]} {className}" role="img" aria-label={name}></i>
+  <i class="icon icon-fontawesome {icon} {sizeClasses[size]} {className}" class:filled class:unfilled={filled === false} role="img" aria-label={name}></i>
 {:else if type === "svg" && validSvg}
-  <span class="icon icon-svg {sizeClasses[size]} {className}" role="img" aria-label={name}>
+  <span class="icon icon-svg {sizeClasses[size]} {className}" class:filled class:unfilled={filled === false} role="img" aria-label={name}>
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     {@html icon}
   </span>
 {:else}
-  <span class="icon icon-custom {sizeClasses[size]} {className}" role="img" aria-label={name}>{icon}</span>
+  <span class="icon icon-custom {sizeClasses[size]} {className}" class:filled class:unfilled={filled === false} role="img" aria-label={name}>{icon}</span>
 {/if}
 
 <style lang="scss">
@@ -235,6 +235,16 @@ $effect(() => {
       width: 100%;
       height: 100%;
     }
+  }
+
+  // Outline icons are filled when they are on. Icons that are always filled become dim when they are off.
+  &.filled :global(svg) {
+    fill: currentColor;
+  }
+
+  &.unfilled:not(.icon-svg) {
+    opacity: 0.4;
+    filter: grayscale(1);
   }
 
   &.icon-system {

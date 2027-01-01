@@ -652,7 +652,7 @@ $effect(() => {
 
     <div class="pagination-controls">
       <button type="button" class="navigation-button" disabled={!hasPreviousPage || loading} onclick={previousPage} aria-label="Previous page" title="Previous page">
-        <Icon name="chevron-left" forceType="svg" />
+        <Icon name="chevron-left" />
       </button>
 
       <nav bind:this={pageNumbersRoot} class="page-numbers" aria-label="Project pages">
@@ -676,7 +676,7 @@ $effect(() => {
       </nav>
 
       <button type="button" class="navigation-button" disabled={!hasNextPage || loading} onclick={nextPage} aria-label="Next page" title="Next page">
-        <Icon name="chevron-right" forceType="svg" />
+        <Icon name="chevron-right" />
       </button>
     </div>
   </header>

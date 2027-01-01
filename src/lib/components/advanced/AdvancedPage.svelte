@@ -16,15 +16,15 @@ let currentTab: "symlinks" | "cache" | "metrics" | "other" = $state("symlinks");
           Symlink Manager
         </button>
         <button class="tab-btn" class:active={currentTab === "cache"} type="button" onclick={() => (currentTab = "cache")}>
-          <Icon name="database" forceType="svg" size="sm" />
+          <Icon name="database" size="sm" />
           Cache Manager
         </button>
         <button class="tab-btn" class:active={currentTab === "metrics"} type="button" onclick={() => (currentTab = "metrics")}>
-          <Icon name="chart" forceType="svg" size="sm" />
+          <Icon name="chart" size="sm" />
           Metrics
         </button>
         <button class="tab-btn" class:active={currentTab === "other"} type="button" onclick={() => (currentTab = "other")} disabled>
-          <Icon name="settings" forceType="svg" size="sm" />
+          <Icon name="settings" size="sm" />
           Other Features
         </button>
       </nav>

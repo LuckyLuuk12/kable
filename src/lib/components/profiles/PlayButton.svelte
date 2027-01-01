@@ -36,10 +36,10 @@ async function launch() {
   {/if}
   <button class="play-button" onclick={launch} use:launchSound disabled={isLaunching}>
     {#if isLaunching}
-      <Icon name="refresh" size="md" forceType="svg" className="spin" />
+      <Icon name="refresh" size="md" className="spin" />
       <LoadingText text="Launching..." />
     {:else}
-      <Icon name="play" size="md" forceType="svg" />
+      <Icon name="play" size="md" />
       <span>Play Minecraft</span>
     {/if}
   </button>

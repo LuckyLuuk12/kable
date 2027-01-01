@@ -431,9 +431,9 @@ let projectLabel = $derived(projectType === "mod" ? "mods" : projectType === "re
             </span>
 
             {#if enabledOpen}
-              <Icon name="chevron-up" size="sm" forceType="svg" />
+              <Icon name="chevron-up" size="sm" />
             {:else}
-              <Icon name="chevron-down" size="sm" forceType="svg" />
+              <Icon name="chevron-down" size="sm" />
             {/if}
           </button>
 
@@ -462,9 +462,9 @@ let projectLabel = $derived(projectType === "mod" ? "mods" : projectType === "re
             </span>
 
             {#if disabledOpen}
-              <Icon name="chevron-up" size="sm" forceType="svg" />
+              <Icon name="chevron-up" size="sm" />
             {:else}
-              <Icon name="chevron-down" size="sm" forceType="svg" />
+              <Icon name="chevron-down" size="sm" />
             {/if}
           </button>
 

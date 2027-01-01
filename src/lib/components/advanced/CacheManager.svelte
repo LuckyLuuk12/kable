@@ -185,7 +185,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 <section class="cache-manager">
   <div class="overview">
     <div class="stat">
-      <Icon name="database" forceType="svg" size="sm" />
+      <Icon name="database" size="sm" />
       <span class="stat-label">Persistent entries</span>
       <strong>{entries.length.toLocaleString()}</strong>
     </div>
@@ -193,7 +193,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
     <span class="stat-divider"></span>
 
     <div class="stat">
-      <Icon name="file" forceType="svg" size="sm" />
+      <Icon name="file" size="sm" />
       <span class="stat-label">Persistent size</span>
       <strong>{formatBytes(totalSizeBytes)}</strong>
     </div>
@@ -201,7 +201,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
     <span class="stat-divider"></span>
 
     <div class="stat">
-      <Icon name="folder" forceType="svg" size="sm" />
+      <Icon name="folder" size="sm" />
       <span class="stat-label">Namespaces</span>
       <strong>{namespaces.length.toLocaleString()}</strong>
     </div>
@@ -210,7 +210,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
     <div class="header-actions">
       {#if app.cacheService.loading || app.cacheService.invalidating}
         <span class="busy-indicator" role="status">
-          <Icon name="load" forceType="svg" size="sm" />
+          <Icon name="load" size="sm" />
           {app.cacheService.loading ? "Loading…" : "Updating…"}
         </span>
       {/if}
@@ -223,11 +223,11 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
         title="Refresh cache listing"
         aria-label="Refresh cache listing"
       >
-        <Icon name="refresh" forceType="svg" size="sm" />
+        <Icon name="refresh" size="sm" />
       </button>
 
       <button class="danger-btn" type="button" onclick={invalidateAll} disabled={app.cacheService.loading || app.cacheService.invalidating || entries.length === 0}>
-        <Icon name="delete" forceType="svg" size="sm" />
+        <Icon name="delete" size="sm" />
         Clear all
       </button>
     </div>
@@ -238,20 +238,20 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
       disabled={app.cacheService.loading || app.cacheService.invalidating}
       title="Clear in-memory entries without deleting persistent files"
     >
-      <Icon name="trash" forceType="svg" size="sm" />
+      <Icon name="trash" size="sm" />
       Clear memory
     </button>
   </div>
 
   <div class="list-toolbar">
     <div class="search-field">
-      <Icon name="search" forceType="svg" size="sm" />
+      <Icon name="search" size="sm" />
 
       <input type="search" placeholder="Search paths or namespaces…" bind:value={searchQuery} aria-label="Search cache entries" />
 
       {#if searchQuery}
         <button class="clear-search" type="button" onclick={() => (searchQuery = "")} aria-label="Clear search">
-          <Icon name="close" forceType="svg" size="sm" />
+          <Icon name="close" size="sm" />
         </button>
       {/if}
     </div>
@@ -263,7 +263,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
   {#if app.cacheService.loading && entries.length === 0}
     <div class="state-panel">
-      <Icon name="load" forceType="svg" />
+      <Icon name="load" />
       <p>Loading cache entries…</p>
     </div>
   {:else if entries.length === 0}
@@ -288,8 +288,8 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
           <section class="namespace-card">
             <header class="namespace-header">
               <button class="namespace-toggle" type="button" onclick={() => toggleNamespace(namespace.name)} aria-expanded={expanded}>
-                <Icon name={expanded ? "chevron-down" : "chevron-right"} forceType="svg" size="sm" />
-                <Icon name="folder" forceType="svg" size="sm" />
+                <Icon name={expanded ? "chevron-down" : "chevron-right"} size="sm" />
+                <Icon name="folder" size="sm" />
 
                 <span class="namespace-name">{namespace.name || "(root)"}</span>
 
@@ -312,7 +312,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
                   title={`Invalidate namespace ${namespace.name}`}
                   aria-label={`Invalidate namespace ${namespace.name}`}
                 >
-                  <Icon name="delete" forceType="svg" size="sm" />
+                  <Icon name="delete" size="sm" />
                 </button>
               {/if}
             </header>
@@ -323,7 +323,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
                   <div class="entry-row">
                     <button class="path-btn" type="button" onclick={() => copyPath(entry.path)} title={`Copy path: ${entry.path}`}>
                       <span class="entry-path">{entry.path}</span>
-                      <Icon name={copiedPath === entry.path ? "check" : "copy"} forceType="svg" size="sm" />
+                      <Icon name={copiedPath === entry.path ? "check" : "copy"} size="sm" />
                     </button>
 
                     <span class="entry-size">
@@ -338,7 +338,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
                       title="Invalidate entry"
                       aria-label={`Invalidate ${entry.path}`}
                     >
-                      <Icon name="delete" forceType="svg" size="sm" />
+                      <Icon name="delete" size="sm" />
                     </button>
                   </div>
                 {/each}
@@ -355,7 +355,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
 {#if copiedPath}
   <div class="copy-notification" role="status">
-    <Icon name="check" forceType="svg" size="sm" />
+    <Icon name="check" size="sm" />
     Cache path copied
   </div>
 {/if}

@@ -386,7 +386,7 @@ $effect(() => {
         aria-label={pickerCollapsed ? "Expand profile picker" : "Collapse profile picker"}
         title={pickerCollapsed ? "Expand profile picker" : "Collapse profile picker"}
       >
-        <Icon name={pickerCollapsed ? "chevron-right" : "chevron-left"} forceType="svg" />
+        <Icon name={pickerCollapsed ? "chevron-right" : "chevron-left"} />
       </button>
     </header>
 
@@ -424,7 +424,7 @@ $effect(() => {
               disabled={busy}
               title="Check whether the enabled mods work together and find the best compatible set"
             >
-              <Icon name="check" forceType="svg" size="sm" />
+              <Icon name="check" size="sm" />
 
               <span>Validate compatibility</span>
 
@@ -451,7 +451,7 @@ $effect(() => {
               </span>
             {:else}
               <span class="update-all-icon">
-                <Icon name="refresh" forceType="svg" size="sm" />
+                <Icon name="refresh" size="sm" />
               </span>
 
               <span>
@@ -486,11 +486,11 @@ $effect(() => {
             aria-label="Refresh"
             title="Refresh"
           >
-            <Icon name="refresh" forceType="svg" size="sm" />
+            <Icon name="refresh" size="sm" />
           </button>
 
           <button class="launch-btn" type="button" onclick={launch}>
-            <Icon name="play" forceType="svg" size="sm" />
+            <Icon name="play" size="sm" />
             <span>Launch</span>
           </button>
         </div>

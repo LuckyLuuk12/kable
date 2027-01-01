@@ -41,13 +41,13 @@ async function refreshVersionManifests() {
           title="Create from version, existing, imported or modpack a new profile"
           disabled={isRefreshing || isRefreshingVersions}
         >
-          <Icon name="plus" size="md" forceType="svg" />
+          <Icon name="plus" size="md" />
           New Profile
         </button>
       </div>
       <div class="view-controls">
         <button class="btn" class:spinning={isRefreshing} onclick={refreshProfiles} disabled={isRefreshing || isRefreshingVersions} title="Refresh profiles list">
-          <Icon name="refresh" size="md" forceType="svg" />
+          <Icon name="refresh" size="md" />
           Refresh Profiles
         </button>
         <button
@@ -57,7 +57,7 @@ async function refreshVersionManifests() {
           disabled={isRefreshingVersions || isRefreshing}
           title="WARNING: This will clear cache and is very slow, use only if necessary!"
         >
-          <Icon name="sync" size="md" forceType="svg" />
+          <Icon name="sync" size="md" />
           Refresh Versions
         </button>
         <button class="btn" onclick={() => (isGrid = !isGrid)} class:is-active={isGrid} title={isGrid ? "Switch to list view" : "Switch to grid view"}>
@@ -105,6 +105,7 @@ async function refreshVersionManifests() {
   .new-profiles-btn {
     display: flex;
     align-items: center;
+    gap: 0.4rem;
     font-size: 1.1rem;
     padding: 0.75rem 1.5rem;
     background: none;
@@ -138,6 +139,7 @@ async function refreshVersionManifests() {
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 0.4rem;
       padding: 0.6rem 0.9rem;
       font-size: 1rem;
       border-radius: var(--border-radius);

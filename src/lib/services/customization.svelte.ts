@@ -1,10 +1,13 @@
-import { type AppearanceSettings, type CategorizedLauncherSettings, type CssTheme, type IconTemplate, type SoundSettings, api, app, debug } from "#lib";
+import { type AppearanceSettings, type CategorizedLauncherSettings, type CssTheme, type IconData, type IconTemplate, type SoundSettings, api, app, debug } from "#lib";
 import { EVENTS, type EventId, isEventId, isEventOn } from "#lib/events/calendar.js";
 import { BUILTIN_SOUNDPACKS, type SoundpackManifest } from "#lib/events/soundpacks.js";
 import { MusicPlayer } from "#lib/utils/music.js";
 import { untrack } from "svelte";
 import { MediaQuery, SvelteDate, SvelteMap } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
+
+/** Used when the user did not choose an icon template. */
+const DEFAULT_ICON_TEMPLATE = "lucide";
 
 type SoundpackListEntry = {
   name: string;
@@ -549,28 +552,22 @@ export class CustomizationService implements Service {
   }
 
   /**
-   * Resolve an icon from the selected template.
-   *
-   * When no template is explicitly selected, the default template is "emoji".
-   * The optional override selects a built-in template only when the current
-   * selection is absent or is itself a built-in template.
+   * Resolve an icon from the selected template, or from Lucide when none is selected.
+   * Lucide also fills in the icons that a template does not have.
    */
-  async getIcon(key: string, overrideTemplate?: string) {
+  async getIcon(key: string): Promise<IconData | undefined> {
     if (this.iconTemplates.length === 0) {
       await this.getIconTemplates();
     }
 
-    const selectedTemplateId = this.settings?.appearance?.icon_template ?? null;
-    const selectedTemplate = this.iconTemplates.find((template) => template.id === selectedTemplateId);
-
-    const isBuiltin = selectedTemplate?.type === "builtin";
-    const templateId = selectedTemplateId ? (isBuiltin && overrideTemplate ? overrideTemplate : selectedTemplateId) : (overrideTemplate ?? "emoji");
-
-    const template = this.iconTemplates.find((entry) => entry.id === templateId) ?? this.iconTemplates.find((entry) => entry.id === "emoji");
+    const selectedId = this.settings?.appearance?.icon_template;
+    const standard = this.iconTemplates.find((template) => template.id === DEFAULT_ICON_TEMPLATE);
+    const template = this.iconTemplates.find((entry) => entry.id === selectedId) ?? standard;
 
     if (!template) return undefined;
 
-    return template.icons[key] ?? template.icons[template.fallback_icon];
+    // Templates write their fallback either as the name of an icon or as the icon itself.
+    return template.icons[key] ?? standard?.icons[key] ?? template.icons[template.fallback_icon] ?? template.fallback_icon;
   }
 
   // #endregion icons

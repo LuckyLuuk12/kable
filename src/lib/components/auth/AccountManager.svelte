@@ -134,9 +134,9 @@ async function removeCurrentAccount() {
               aria-expanded={accountSwitcherOpen}
               aria-haspopup="listbox"
             >
-              <Icon name="user" size="sm" forceType="svg" />
+              <Icon name="user" size="sm" />
               <span>Switch account</span>
-              <Icon name="chevron-down" size="sm" forceType="svg" />
+              <Icon name="chevron-down" size="sm" />
             </button>
 
             {#if accountSwitcherOpen}

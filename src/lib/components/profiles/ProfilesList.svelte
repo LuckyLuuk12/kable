@@ -180,7 +180,7 @@ function formatLastUsed(date: string | null | undefined) {
 
   {#if isLoading && profiles.length === 0}
     <div class="loading-state">
-      <Icon name="refresh" size="md" forceType="svg" />
+      <Icon name="refresh" size="md" />
       <span>Loading profiles...</span>
     </div>
   {:else if profiles.length === 0}
@@ -227,12 +227,13 @@ function formatLastUsed(date: string | null | undefined) {
               {#if !isSmall}
                 <button
                   class="star-btn"
+                  class:favorite={profile.metadata.favorite}
                   title={profile.metadata.favorite ? "Unfavorite" : "Favorite"}
                   aria-label={profile.metadata.favorite ? "Unfavorite profile" : "Favorite profile"}
                   onclick={(event) => toggleFavorite(event, profile)}
                 >
                   {#key profile.metadata.favorite}
-                    <Icon name="star" forceType={profile.metadata.favorite ? "emoji" : "svg"} size="md" />
+                    <Icon name="star" filled={profile.metadata.favorite ?? false} size="md" />
                   {/key}
                 </button>
               {/if}
@@ -268,7 +269,7 @@ function formatLastUsed(date: string | null | undefined) {
                   disabled={app.launcherService.launching}
                 >
                   {#if app.launcherService.launchingProfileId === profile.id}
-                    <Icon name="refresh" size="sm" className="spin" forceType="svg" />
+                    <Icon name="refresh" size="sm" className="spin" />
                     <span>Launching...</span>
                   {:else}
                     Play
@@ -332,12 +333,12 @@ function formatLastUsed(date: string | null | undefined) {
             {#if !isSmall}
               <div class="profile-actions">
                 <button use:clickSound class="btn btn-secondary" onclick={() => duplicateProfile(profile)} title="Duplicate Profile">
-                  <Icon name="duplicate" size="sm" forceType="svg" />
+                  <Icon name="duplicate" size="sm" />
                   Duplicate
                 </button>
 
                 <button use:clickSound class="btn btn-secondary" onclick={() => exportProfile(profile)} title="Export Profile">
-                  <Icon name="download" size="sm" forceType="svg" />
+                  <Icon name="download" size="sm" />
                   Export
                 </button>
 
@@ -347,7 +348,7 @@ function formatLastUsed(date: string | null | undefined) {
                 </button>
 
                 <button use:errorSound class="btn btn-danger" onclick={() => deleteProfile(profile)} title="Delete Profile">
-                  <Icon name="trash" size="sm" forceType="svg" />
+                  <Icon name="trash" size="sm" />
                   Delete
                 </button>
               </div>
@@ -406,7 +407,7 @@ function formatLastUsed(date: string | null | undefined) {
                   disabled={app.launcherService.launching}
                 >
                   {#if app.launcherService.launchingProfileId === profile.id}
-                    <Icon name="refresh" size="sm" className="spin" forceType="svg" />
+                    <Icon name="refresh" size="sm" className="spin" />
                     <span>Launching...</span>
                   {:else}
                     Play
@@ -430,23 +431,24 @@ function formatLastUsed(date: string | null | undefined) {
                     <div class="list-actions-section">
                       <button
                         class="star-btn"
+                        class:favorite={profile.metadata.favorite}
                         title={profile.metadata.favorite ? "Unfavorite" : "Favorite"}
                         aria-label={profile.metadata.favorite ? "Unfavorite profile" : "Favorite profile"}
                         onclick={(event) => toggleFavorite(event, profile)}
                       >
                         {#key profile.metadata.favorite}
-                          <Icon name="star" forceType={profile.metadata.favorite ? "emoji" : "svg"} size="sm" />
+                          <Icon name="star" filled={profile.metadata.favorite ?? false} size="sm" />
                         {/key}
                       </button>
 
                       <div class="list-inline-actions">
                         <button use:clickSound class="list-action-btn" onclick={() => duplicateProfile(profile)} title="Duplicate Profile">
-                          <Icon name="duplicate" size="sm" forceType="svg" />
+                          <Icon name="duplicate" size="sm" />
                           <span>Duplicate</span>
                         </button>
 
                         <button use:clickSound class="list-action-btn" onclick={() => exportProfile(profile)} title="Export Profile">
-                          <Icon name="download" size="sm" forceType="svg" />
+                          <Icon name="download" size="sm" />
                           <span>Export</span>
                         </button>
 
@@ -456,7 +458,7 @@ function formatLastUsed(date: string | null | undefined) {
                         </button>
 
                         <button use:errorSound class="list-action-btn danger" onclick={() => deleteProfile(profile)} title="Delete Profile">
-                          <Icon name="trash" size="sm" forceType="svg" />
+                          <Icon name="trash" size="sm" />
                           <span>Delete</span>
                         </button>
                       </div>
@@ -1468,6 +1470,14 @@ function formatLastUsed(date: string | null | undefined) {
 
   &.upside-down {
     rotate: 180deg;
+  }
+}
+
+.star-btn {
+  color: $color-text-muted;
+
+  &.favorite {
+    color: $color-warning;
   }
 }
 </style>

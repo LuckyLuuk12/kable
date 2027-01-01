@@ -6,6 +6,9 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 
+/// Files of the built-in templates, in the order of the settings page. The first one is the default.
+const BUILTIN_TEMPLATES: [&str; 4] = ["lucide", "svg", "fa", "emoji"];
+
 /// Get the icons configuration directory
 pub fn get_icons_dir() -> Result<PathBuf, String> {
     let launcher_dir = launcher_dir()?;
@@ -29,23 +32,14 @@ pub async fn get_icon_templates() -> Result<Vec<IconTemplate>, String> {
 }
 
 pub async fn get_builtin_icon_templates() -> Result<Vec<IconTemplate>, String> {
-    let paths = [
-        app_handle()?
-            .path()
-            .resolve("icons/fa.json", tauri::path::BaseDirectory::Resource)
-            .map_err(|e| format!("Failed to resolve built-in icons path: {}", e))?,
-        app_handle()?
-            .path()
-            .resolve("icons/svg.json", tauri::path::BaseDirectory::Resource)
-            .map_err(|e| format!("Failed to resolve built-in icons path: {}", e))?,
-        app_handle()?
-            .path()
-            .resolve("icons/emoji.json", tauri::path::BaseDirectory::Resource)
-            .map_err(|e| format!("Failed to resolve built-in icons path: {}", e))?,
-    ];
-
+    let app = app_handle()?;
     let mut templates = Vec::new();
-    for path in paths {
+    for name in BUILTIN_TEMPLATES {
+        let path = app
+            .path()
+            .resolve(format!("icons/{name}.json"), tauri::path::BaseDirectory::Resource)
+            .map_err(|e| format!("Failed to resolve built-in icons path: {e}"))?;
+
         let content = match read_str(&path).await {
             Ok(content) => content,
             Err(err) => {

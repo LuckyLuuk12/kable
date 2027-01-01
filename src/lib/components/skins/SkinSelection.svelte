@@ -267,10 +267,10 @@ function handleModalKeydown(event: KeyboardEvent): void {
 <div class="skin-selection">
   {#if error || skinsService.error}
     <div class="error-message" role="alert">
-      <Icon name="alert" forceType="svg" size="sm" />
+      <Icon name="alert" size="sm" />
       <span>{error || skinsService.error}</span>
       <button type="button" class="icon-button" onclick={dismissError} aria-label="Dismiss error">
-        <Icon name="close" forceType="svg" size="sm" />
+        <Icon name="close" size="sm" />
       </button>
     </div>
   {/if}
@@ -299,7 +299,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
             <SkinViewer3D skinUrl={selectedSkin.url} model={skinModel(selectedSkin.model)} animationMode="all" zoom={0.9} />
           {:else}
             <div class="preview-placeholder">
-              <Icon name="user" forceType="svg" size="xl" />
+              <Icon name="user" size="xl" />
               <span>No preview available</span>
             </div>
           {/if}
@@ -330,18 +330,18 @@ function handleModalKeydown(event: KeyboardEvent): void {
                   disabled={loading || !accountAvailable}
                   title={!accountAvailable ? "Sign in to apply a skin" : "Apply this skin"}
                 >
-                  <Icon name="check" forceType="svg" size="sm" />
+                  <Icon name="check" size="sm" />
                   Apply skin
                 </button>
               {:else}
                 <span class="active-label">
-                  <Icon name="check" forceType="svg" size="sm" />
+                  <Icon name="check" size="sm" />
                   Currently applied
                 </span>
               {/if}
 
               <button type="button" class="secondary-button" onclick={() => openEditModal(selectedSkin)} disabled={loading}>
-                <Icon name="edit" forceType="svg" size="sm" />
+                <Icon name="edit" size="sm" />
                 Edit
               </button>
 
@@ -353,7 +353,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
                 aria-label="Remove selected skin"
                 title="Remove skin"
               >
-                <Icon name="trash" forceType="svg" size="sm" />
+                <Icon name="trash" size="sm" />
               </button>
             {:else}
               <span class="muted-message">Account skin</span>
@@ -362,11 +362,11 @@ function handleModalKeydown(event: KeyboardEvent): void {
         </div>
       {:else}
         <div class="empty-preview">
-          <Icon name="user" forceType="svg" size="xl" />
+          <Icon name="user" size="xl" />
           <h2>No skins yet</h2>
           <p>Upload a PNG skin to start your collection.</p>
           <button type="button" class="action-button" onclick={openUploadDialog}>
-            <Icon name="upload" forceType="svg" size="sm" />
+            <Icon name="upload" size="sm" />
             Upload skin
           </button>
         </div>
@@ -384,7 +384,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
       {#if accountSkins.length === 0}
         <div class="empty-library">
-          <Icon name="image" forceType="svg" size="xl" />
+          <Icon name="image" size="xl" />
           <p>Your skin library is empty.</p>
         </div>
       {:else}
@@ -402,7 +402,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
                 {#if skin.url}
                   <SkinViewer3D skinUrl={skin.url} height={76} model={skinModel(skin.model)} animationMode="none" />
                 {:else}
-                  <Icon name="user" forceType="svg" size="md" />
+                  <Icon name="user" size="md" />
                 {/if}
               </div>
 
@@ -417,7 +417,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
                 {/if}
               </div>
 
-              <Icon name={selectedSkin?.id === skin.id ? "check" : "chevron-right"} forceType="svg" size="sm" />
+              <Icon name={selectedSkin?.id === skin.id ? "check" : "chevron-right"} size="sm" />
             </button>
           {/each}
         </div>
@@ -440,7 +440,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
       <header class="modal-header">
         <h2 id="edit-skin-title">Edit skin</h2>
         <button type="button" class="icon-button" onclick={closeModals} aria-label="Close dialog">
-          <Icon name="close" forceType="svg" size="sm" />
+          <Icon name="close" size="sm" />
         </button>
       </header>
 
@@ -473,7 +473,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
       <footer class="modal-footer">
         <button type="button" class="secondary-button" onclick={closeModals} disabled={loading}> Cancel </button>
         <button type="button" class="action-button" onclick={saveEdit} disabled={!editName.trim() || loading}>
-          <Icon name="check" forceType="svg" size="sm" />
+          <Icon name="check" size="sm" />
           Save changes
         </button>
       </footer>
@@ -495,7 +495,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
       <header class="modal-header">
         <h2 id="add-skin-title">Upload skin</h2>
         <button type="button" class="icon-button" onclick={closeModals} aria-label="Close dialog">
-          <Icon name="close" forceType="svg" size="sm" />
+          <Icon name="close" size="sm" />
         </button>
       </header>
 
@@ -503,13 +503,13 @@ function handleModalKeydown(event: KeyboardEvent): void {
         <div class="field">
           <span>PNG file</span>
           <button type="button" class="file-picker" onclick={selectFile} disabled={loading}>
-            <Icon name="file" forceType="svg" size="sm" />
+            <Icon name="file" size="sm" />
             {addFilePath ? "Change file" : "Choose PNG file"}
           </button>
 
           {#if addFilePath}
             <span class="selected-file">
-              <Icon name="check" forceType="svg" size="sm" />
+              <Icon name="check" size="sm" />
               {addFilePath.split(/[\\/]/).pop()}
             </span>
           {/if}
@@ -543,7 +543,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
       <footer class="modal-footer">
         <button type="button" class="secondary-button" onclick={closeModals} disabled={loading}> Cancel </button>
         <button type="button" class="action-button" onclick={uploadSkin} disabled={!addName.trim() || !addFilePath || loading}>
-          <Icon name="upload" forceType="svg" size="sm" />
+          <Icon name="upload" size="sm" />
           Upload skin
         </button>
       </footer>

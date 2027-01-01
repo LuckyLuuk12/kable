@@ -82,7 +82,7 @@ function formatSize(sizeMB: number): string {
     <section class="account-section">
       <div class="section-heading">
         <div class="section-heading-icon">
-          <Icon name="user-plus" forceType="svg" />
+          <Icon name="user-plus" />
         </div>
 
         <div>

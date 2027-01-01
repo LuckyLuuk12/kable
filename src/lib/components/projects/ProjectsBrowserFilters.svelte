@@ -233,12 +233,12 @@ $effect(() => {
       <input type="search" bind:value={query} placeholder="Search projects..." aria-label="Search projects" />
 
       <button type="submit" class="search-button" aria-label="Search projects">
-        <Icon name="search" forceType="svg" />
+        <Icon name="search" />
       </button>
 
       {#if query}
         <button type="button" class="clear-search" onclick={clearSearch} aria-label="Clear search">
-          <Icon name="close" forceType="svg" />
+          <Icon name="close" />
         </button>
       {/if}
     </form>
@@ -266,7 +266,7 @@ $effect(() => {
       }}
       aria-pressed={smartFilter}
     >
-      <Icon name="filter" forceType="svg" />
+      <Icon name="filter" />
       Smart filter
     </button>
 
@@ -279,7 +279,7 @@ $effect(() => {
       aria-label={showPaginated ? "Switch to scrolling browser" : "Switch to paginated browser"}
       title={showPaginated ? "Switch to scrolling browser" : "Switch to paginated browser"}
     >
-      <Icon name={showPaginated ? "search" : "list"} forceType="svg" />
+      <Icon name={showPaginated ? "search" : "list"} />
       {showPaginated ? "Scroll" : "Pages"}
     </button>
 
@@ -293,7 +293,7 @@ $effect(() => {
       aria-expanded={sidebarOpen}
       aria-controls="project-filters-sidebar"
     >
-      <Icon name="filter" forceType="svg" />
+      <Icon name="filter" />
       Filters
     </button>
   </div>
@@ -316,7 +316,7 @@ $effect(() => {
             }}
             aria-label="Close filters"
           >
-            <Icon name="close" forceType="svg" />
+            <Icon name="close" />
           </button>
         </div>
 
@@ -350,7 +350,7 @@ $effect(() => {
                         aria-pressed={operator === "eq"}
                         title={operator === "eq" ? `Stop including ${category}` : `Include ${category}`}
                       >
-                        <Icon name="success" forceType="svg" />
+                        <Icon name="success" />
                       </button>
 
                       <button
@@ -362,7 +362,7 @@ $effect(() => {
                         aria-pressed={operator === "not_eq"}
                         title={operator === "not_eq" ? `Stop excluding ${category}` : `Exclude ${category}`}
                       >
-                        <Icon name="error" forceType="svg" />
+                        <Icon name="error" />
                       </button>
                     </div>
                   </div>
@@ -392,7 +392,7 @@ $effect(() => {
                         aria-pressed={operator === "eq"}
                         title={operator === "eq" ? `Stop requiring client-side ${side}` : `Require client-side ${side}`}
                       >
-                        <Icon name="success" forceType="svg" />
+                        <Icon name="success" />
                       </button>
 
                       <button
@@ -404,7 +404,7 @@ $effect(() => {
                         aria-pressed={operator === "not_eq"}
                         title={operator === "not_eq" ? `Stop excluding client-side ${side}` : `Exclude client-side ${side}`}
                       >
-                        <Icon name="error" forceType="svg" />
+                        <Icon name="error" />
                       </button>
                     </div>
                   </div>
@@ -434,7 +434,7 @@ $effect(() => {
                         aria-pressed={operator === "eq"}
                         title={operator === "eq" ? `Stop requiring server-side ${side}` : `Require server-side ${side}`}
                       >
-                        <Icon name="success" forceType="svg" />
+                        <Icon name="success" />
                       </button>
 
                       <button
@@ -446,7 +446,7 @@ $effect(() => {
                         aria-pressed={operator === "not_eq"}
                         title={operator === "not_eq" ? `Stop excluding server-side ${side}` : `Exclude server-side ${side}`}
                       >
-                        <Icon name="error" forceType="svg" />
+                        <Icon name="error" />
                       </button>
                     </div>
                   </div>
@@ -476,7 +476,7 @@ $effect(() => {
                         aria-pressed={operator === "eq"}
                         title={operator === "eq" ? `Stop including ${loader}` : `Include ${loader}`}
                       >
-                        <Icon name="success" forceType="svg" />
+                        <Icon name="success" />
                       </button>
 
                       <button
@@ -488,7 +488,7 @@ $effect(() => {
                         aria-pressed={operator === "not_eq"}
                         title={operator === "not_eq" ? `Stop excluding ${loader}` : `Exclude ${loader}`}
                       >
-                        <Icon name="error" forceType="svg" />
+                        <Icon name="error" />
                       </button>
                     </div>
                   </div>
@@ -518,7 +518,7 @@ $effect(() => {
                         aria-pressed={operator === "eq"}
                         title={operator === "eq" ? `Stop including Minecraft ${version}` : `Include Minecraft ${version}`}
                       >
-                        <Icon name="success" forceType="svg" />
+                        <Icon name="success" />
                       </button>
 
                       <button
@@ -530,7 +530,7 @@ $effect(() => {
                         aria-pressed={operator === "not_eq"}
                         title={operator === "not_eq" ? `Stop excluding Minecraft ${version}` : `Exclude Minecraft ${version}`}
                       >
-                        <Icon name="error" forceType="svg" />
+                        <Icon name="error" />
                       </button>
                     </div>
                   </div>
