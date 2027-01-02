@@ -1,6 +1,9 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
+    future::Future,
     path::{Path, PathBuf},
+    sync::LazyLock,
+    time::Duration,
 };
 
 use ferinth::{
@@ -9,7 +12,7 @@ use ferinth::{
         search::{Facet as FerinthFacet, Sort as FerinthSort},
         version::{
             AdditionalFileType as FerinthFileType, Dependency as FerinthDependency, DependencyType as FerinthDependencyType,
-            RequestedStatus as FerinthRequestedStatus, Status as FerinthStatus, Version as FerinthVersion,
+            LatestVersionBody, RequestedStatus as FerinthRequestedStatus, Status as FerinthStatus, Version as FerinthVersion,
             VersionFile as FerinthVersionFile, VersionType as FerinthVersionType,
         },
     },
@@ -17,18 +20,93 @@ use ferinth::{
 };
 use futures::{future::join_all, stream, StreamExt, TryStreamExt};
 use kable_macros::persistent_cache;
+use tokio::{
+    sync::{Mutex, Semaphore},
+    time::Instant,
+};
 
-use crate::{system::download::FileDownload, Logger};
+use crate::{
+    system::{download::FileDownload, net},
+    Logger,
+};
 use api_types::projects::{
     ClientSide, DependencyType, Facet, FacetField, FacetGroup, FacetOperator, FileType, ModrinthResults, Project, ProjectSearch,
     ProjectType, ProjectVersion, SearchIndex, ServerSide, Status, VersionDependency, VersionFile, VersionFileHashes, VersionType,
 };
 
 /// Simultaneous requests to Modrinth.
-const CONCURRENT_REQUESTS: usize = 8;
+pub const CONCURRENT_REQUESTS: usize = 8;
 
-fn client() -> Ferinth<()> {
-    Ferinth::<()>::new("Kable", Some(env!("CARGO_PKG_VERSION")), Some("https://kable.kablan.nl"))
+/// The most items to ask for in one request.
+const BULK_SIZE: usize = 100;
+
+/// How often a request is repeated after Modrinth asked to slow down.
+const MAX_RATE_LIMIT_RETRIES: usize = 2;
+
+/// The longest pause Modrinth can ask for, as its limit is per minute.
+const MAX_RATE_LIMIT_PAUSE_SECS: u64 = 60;
+
+/// The Modrinth library has no timeouts of its own.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Shared by all requests, so that connections are reused.
+static CLIENT: LazyLock<Ferinth<()>> =
+    LazyLock::new(|| Ferinth::<()>::new("Kable", Some(env!("CARGO_PKG_VERSION")), Some("https://kable.kablan.nl")));
+
+static REQUEST_SLOTS: Semaphore = Semaphore::const_new(CONCURRENT_REQUESTS);
+
+/// When Modrinth accepts requests again.
+static PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::const_new(None);
+
+fn client() -> &'static Ferinth<()> {
+    &CLIENT
+}
+
+/// Sends a request within the limits of the user and of Modrinth. Use it for every request.
+async fn call<T, F>(request: impl Fn() -> F) -> ferinth::Result<T>
+where
+    F: Future<Output = ferinth::Result<T>>,
+{
+    let mut retries = 0;
+
+    loop {
+        let pause = *PAUSED_UNTIL.lock().await;
+
+        if let Some(until) = pause {
+            tokio::time::sleep_until(until).await;
+        }
+
+        let result = {
+            let _slot = REQUEST_SLOTS.acquire().await.expect("the request slots are never closed");
+            net::pace_request().await;
+
+            request().await
+        };
+
+        match result {
+            Err(ferinth::Error::RateLimitExceeded(seconds)) if retries < MAX_RATE_LIMIT_RETRIES => {
+                let pause = Duration::from_secs((seconds as u64).clamp(1, MAX_RATE_LIMIT_PAUSE_SECS));
+
+                Logger::debug_global(&format!("Modrinth asks to wait {} s", pause.as_secs()), None);
+                *PAUSED_UNTIL.lock().await = Some(Instant::now() + pause);
+                retries += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Like [`call`], with an error message that says what failed.
+async fn request<T, F>(what: impl std::fmt::Display, request: impl Fn() -> F) -> Result<T, String>
+where
+    F: Future<Output = ferinth::Result<T>>,
+{
+    let retry_time = Duration::from_secs(MAX_RATE_LIMIT_PAUSE_SECS * MAX_RATE_LIMIT_RETRIES as u64);
+
+    match tokio::time::timeout(REQUEST_TIMEOUT + retry_time, call(request)).await {
+        Ok(result) => result.map_err(|error| format!("Failed to get {what} from Modrinth: {error}")),
+        Err(_) => Err(format!("Failed to get {what} from Modrinth: no answer")),
+    }
 }
 
 fn convert_facet(facet: &Facet) -> Option<FerinthFacet> {
@@ -104,10 +182,8 @@ async fn search(project_type: Option<String>, project_search: ProjectSearch) -> 
     );
     println!("[Modrinth] Searching for {project_type:?} with sort {sort:?}, limit {limit}, offset {offset}, facets: {facets:?}");
 
-    let response = client()
-        .search_paged(query, sort, usize::try_from(limit).unwrap_or(20), usize::try_from(offset).unwrap_or(0), facets)
-        .await
-        .map_err(|e| format!("Failed to search Modrinth: {e}"))?;
+    let (limit, offset) = (usize::try_from(limit).unwrap_or(20), usize::try_from(offset).unwrap_or(0));
+    let response = request("search results", || client().search_paged(query.clone(), sort, limit, offset, facets.clone())).await?;
 
     Ok(ModrinthResults {
         hits: join_all(response.hits.into_iter().map(convert_search_hit)).await,
@@ -117,29 +193,74 @@ async fn search(project_type: Option<String>, project_search: ProjectSearch) -> 
     })
 }
 
-pub async fn get_project(project_id: &str) -> Result<Project, String> {
-    let project = client().project_get(project_id).await.map_err(|e| format!("Failed to get Modrinth project {}: {}", project_id, e))?;
+/// Gets the details of projects, without their versions. Projects that Modrinth doesn't know are left out.
+pub async fn get_projects(project_ids: &[String]) -> Result<Vec<Project>, String> {
+    let chunks = project_ids.chunks(BULK_SIZE).map(|ids| async move {
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
 
-    let versions = client()
-        .version_list(project_id)
-        .await
-        .map_err(|e| format!("Failed to get versions for Modrinth project {}: {}", project_id, e))?;
+        request(format!("{} projects", ids.len()), || client().project_get_multiple(&ids)).await
+    });
+    let chunks: Vec<_> = stream::iter(chunks.collect::<Vec<_>>()).buffered(CONCURRENT_REQUESTS).try_collect().await?;
 
-    Logger::debug(&format!("Fetched Modrinth project {} directly with {} versions", project_id, versions.len()), None);
-
-    Ok(convert_project(project, versions.into_iter().map(convert_version).collect()))
+    Ok(chunks.into_iter().flatten().map(convert_project).collect())
 }
 
-pub async fn get_version_data(version_ids: Vec<String>) -> Result<Vec<ProjectVersion>, String> {
-    if version_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let ids: Vec<&str> = version_ids.iter().map(String::as_str).collect();
-
-    let versions = client().version_get_multiple(&ids).await.map_err(|e| format!("Failed to get Modrinth versions: {}", e))?;
+/// Gets every version of a project.
+pub async fn get_project_versions(project_id: &str) -> Result<Vec<ProjectVersion>, String> {
+    let versions = request(format!("the versions of {project_id}"), || client().version_list(project_id)).await?;
 
     Ok(versions.into_iter().map(convert_version).collect())
+}
+
+/// Gets the versions of a project for any of the loaders and for one Minecraft version. Without loaders, all of them match.
+pub async fn get_matching_versions(
+    project_id: &str,
+    loaders: &[String],
+    minecraft_version: Option<&str>,
+) -> Result<Vec<ProjectVersion>, String> {
+    let loaders: Vec<&str> = loaders.iter().map(String::as_str).collect();
+    let loaders = Some(loaders.as_slice()).filter(|loaders| !loaders.is_empty());
+    let minecraft_version = minecraft_version.as_slice();
+    let game_versions = Some(minecraft_version).filter(|versions| !versions.is_empty());
+
+    let versions =
+        request(format!("the versions of {project_id}"), || client().version_list_filtered(project_id, loaders, game_versions, None))
+            .await?;
+
+    Ok(versions.into_iter().map(convert_version).collect())
+}
+
+/// Gets the newest version for each file, given by its SHA-1 hash. Files without any matching version are left out.
+pub async fn get_latest_versions(
+    hashes: &[String],
+    loaders: &[String],
+    minecraft_version: Option<&str>,
+) -> Result<HashMap<String, ProjectVersion>, String> {
+    let filters =
+        LatestVersionBody { loaders: loaders.to_vec(), game_versions: minecraft_version.map(str::to_string).into_iter().collect() };
+    let filters = &filters;
+
+    let chunks = hashes.chunks(BULK_SIZE).map(|hashes| async move {
+        request(format!("the latest versions of {} files", hashes.len()), || {
+            client().version_get_latest_from_multiple_hashes(hashes.to_vec(), filters.clone())
+        })
+        .await
+    });
+    let chunks: Vec<HashMap<_, _>> = stream::iter(chunks.collect::<Vec<_>>()).buffered(CONCURRENT_REQUESTS).try_collect().await?;
+
+    Ok(chunks.into_iter().flatten().map(|(hash, version)| (hash, convert_version(version))).collect())
+}
+
+/// Gets versions by their IDs. Versions that Modrinth doesn't know are left out.
+pub async fn get_version_data(version_ids: Vec<String>) -> Result<Vec<ProjectVersion>, String> {
+    let chunks = version_ids.chunks(BULK_SIZE).map(|ids| async move {
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+        request(format!("{} versions", ids.len()), || client().version_get_multiple(&ids)).await
+    });
+    let chunks: Vec<_> = stream::iter(chunks.collect::<Vec<_>>()).buffered(CONCURRENT_REQUESTS).try_collect().await?;
+
+    Ok(chunks.into_iter().flatten().map(convert_version).collect())
 }
 
 async fn convert_search_hit(value: ferinth::structures::search::SearchHit) -> Project {
@@ -147,6 +268,8 @@ async fn convert_search_hit(value: ferinth::structures::search::SearchHit) -> Pr
         slug: value.slug.unwrap_or_default(),
         title: value.title,
         description: value.description,
+        loaders: value.categories.clone(),
+        game_versions: value.game_versions,
         categories: Some(value.categories),
         client_side: convert_client_side(value.client_side),
         server_side: convert_server_side(value.server_side),
@@ -191,13 +314,11 @@ async fn add_version_data(projects: Vec<Project>, project_search: ProjectSearch)
 
     let game_versions = if game_version_refs.is_empty() { None } else { Some(game_version_refs.as_slice()) };
 
-    let client = &client();
-
     let requests = projects.into_iter().map(|mut project| async move {
-        let versions = client
-            .version_list_filtered(&project.project_id, loaders, game_versions, None)
-            .await
-            .map_err(|e| format!("Failed to get versions for project {}: {}", project.project_id, e))?;
+        let versions = request(format!("the versions of {}", project.project_id), || {
+            client().version_list_filtered(&project.project_id, loaders, game_versions, None)
+        })
+        .await?;
 
         project.versions = versions.into_iter().map(convert_version).collect();
 
@@ -239,7 +360,7 @@ async fn search_typed(project_type: &str, project_search: ProjectSearch, with_ve
     Ok(ModrinthResults { hits, ..results })
 }
 
-fn convert_project(value: ferinth::structures::project::Project, versions: Vec<ProjectVersion>) -> Project {
+fn convert_project(value: ferinth::structures::project::Project) -> Project {
     Project {
         slug: value.slug,
         title: value.title,
@@ -256,7 +377,9 @@ fn convert_project(value: ferinth::structures::project::Project, versions: Vec<P
         project_id: value.id.to_string(),
         author: value.team.to_string(),
         display_categories: Some(value.additional_categories),
-        versions,
+        versions: Vec::new(),
+        game_versions: value.game_versions,
+        loaders: value.loaders,
         follows: u32::try_from(value.followers).unwrap_or(u32::MAX),
         date_created: value.published.to_string(),
         date_modified: value.updated.to_string(),
@@ -391,8 +514,6 @@ fn convert_version_file(value: FerinthVersionFile) -> VersionFile {
     }
 }
 
-/// Downloads one exact Modrinth version. Returns the primary artifact first,
-/// followed by any additional artifacts belonging to that version.
 /// Downloads one exact Modrinth version. Returns the primary artifact first,
 /// followed by any additional artifacts belonging to that version.
 pub async fn download_project(project: &Project, version_id: Option<&str>, parent_folder: PathBuf) -> Result<Vec<String>, String> {
@@ -548,41 +669,53 @@ pub async fn download_project(project: &Project, version_id: Option<&str>, paren
 
 #[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_categories() -> Result<Vec<String>, String> {
-    client()
-        .tag_list_categories()
+    request("the categories", || client().tag_list_categories())
         .await
         .map(|categories| categories.into_iter().map(|category| category.name).collect())
-        .map_err(|e| format!("Failed to get Modrinth categories: {e}"))
 }
 
 #[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_loaders() -> Result<Vec<String>, String> {
-    client()
-        .tag_list_loaders()
+    request("the loaders", || client().tag_list_loaders())
         .await
         .map(|loaders| loaders.into_iter().map(|loader| loader.name).collect())
-        .map_err(|e| format!("Failed to get Modrinth loaders: {e}"))
 }
 
 #[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_game_versions() -> Result<Vec<String>, String> {
-    client()
-        .tag_list_game_versions()
+    request("the game versions", || client().tag_list_game_versions())
         .await
         .map(|versions| versions.into_iter().map(|version| version.version).collect())
-        .map_err(|e| format!("Failed to get Modrinth game versions: {e}"))
 }
 
 #[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_project_types() -> Result<Vec<String>, String> {
-    client().tag_list_project_types().await.map_err(|e| format!("Failed to get Modrinth project types: {e}"))
+    request("the project types", || client().tag_list_project_types()).await
 }
 
 #[persistent_cache(parent = "modrinth", ttl_secs = 1209600, offline_fallback)]
 pub async fn get_side_types() -> Result<Vec<String>, String> {
-    client()
-        .tag_list_side_types()
-        .await
-        .map(|types| types.into_iter().collect())
-        .map_err(|e| format!("Failed to get Modrinth side types: {e}"))
+    request("the side types", || client().tag_list_side_types()).await.map(|types| types.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_rate_limited_request_is_repeated() {
+        let attempts = std::sync::atomic::AtomicUsize::new(0);
+        let started = Instant::now();
+
+        let result = call(|| async {
+            match attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+                0 => Err(ferinth::Error::RateLimitExceeded(1)),
+                _ => Ok("answer"),
+            }
+        })
+        .await;
+
+        assert_eq!(result.expect("the second attempt succeeds"), "answer");
+        assert!(started.elapsed() >= Duration::from_secs(1), "waited {:?}", started.elapsed());
+    }
 }

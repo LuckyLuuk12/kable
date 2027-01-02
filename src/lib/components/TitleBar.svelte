@@ -139,7 +139,7 @@ onMount(() => {
   color: $color-text;
   -webkit-app-region: drag;
   user-select: none;
-  padding: 0 0 0 1rem;
+  padding: 0 0 0 $space-lg;
   border-bottom: 1px solid $color-border-muted;
 }
 
@@ -154,14 +154,14 @@ onMount(() => {
 .titlebar-left {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: $space-lg;
   min-width: 0;
 
   .app-icon {
     width: 24px;
     height: 24px;
     flex-shrink: 0;
-    border-radius: 6px;
+    border-radius: $radius-md;
   }
 }
 
@@ -169,15 +169,15 @@ onMount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.125rem 0.375rem;
+  padding: $space-2xs $space-xs;
   border: 1px solid $color-info;
   border-radius: $radius-sm;
   background: $color-info-muted;
-  color: var(--tertiary-500);
-  font-size: 0.625rem;
+  color: $color-info;
+  font-size: $font-2xs;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1.2;
+  letter-spacing: $font-tracking-wider;
+  line-height: $font-line-tight;
   white-space: nowrap;
   cursor: default;
   -webkit-app-region: no-drag;
@@ -186,7 +186,7 @@ onMount(() => {
 .titlebar-right {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: $space-sm;
   flex-shrink: 0;
   -webkit-app-region: no-drag;
 }
@@ -195,10 +195,10 @@ onMount(() => {
   background: none;
   border: none;
   color: $color-text-muted;
-  padding: 0.25rem 0.75rem;
+  padding: $space-xs $space-md;
   border-radius: $radius-sm;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background $motion-md;
   -webkit-app-region: no-drag;
 
   &:hover {

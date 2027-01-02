@@ -249,7 +249,7 @@ function getInstanceDisplayName(instance: LogInstance): string {
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    padding: 0 0.6rem;
+    padding: 0 $space-sm;
     background: transparent;
     border: none;
     border-right: 1px solid $color-border;
@@ -279,18 +279,18 @@ function getInstanceDisplayName(instance: LogInstance): string {
     .tab-button {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.75rem 1rem;
+      gap: $space-sm;
+      padding: $space-md $space-lg;
       background: transparent;
       border: none;
       border-right: 1px solid $color-border;
       border-radius: $radius-md $radius-md 0 0;
       color: $color-placeholder;
-      font-size: 0.9rem;
+      font-size: $font-sm;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.2s ease;
+      transition: all $motion-md $motion-ease-in-out;
 
       &:last-child {
         border-right: none;
@@ -314,8 +314,8 @@ function getInstanceDisplayName(instance: LogInstance): string {
         display: flex;
         align-items: center;
         justify-content: center;
-        margin-right: -0.4rem;
-        padding: 0.15rem;
+        margin-right: calc(-1 * $space-sm);
+        padding: $space-2xs;
         background: transparent;
         border: none;
         border-radius: calc($radius-md * 0.5);
@@ -330,34 +330,34 @@ function getInstanceDisplayName(instance: LogInstance): string {
       }
 
       .status-badge {
-        padding: 0.125rem 0.375rem;
+        padding: $space-2xs $space-xs;
         border-radius: calc($radius-md * 0.5);
-        font-size: 0.85rem;
+        font-size: $font-sm;
         font-weight: 600;
 
         &.success {
-          background: color-mix(in srgb, var(--green), 10%, transparent);
-          color: var(--green);
+          background: color-mix(in srgb, $color-success 10%, transparent);
+          color: $color-success;
         }
 
         &.warning {
-          background: color-mix(in srgb, var(--yellow), 10%, transparent);
-          color: var(--yellow);
+          background: color-mix(in srgb, $color-warning 10%, transparent);
+          color: $color-warning;
         }
 
         &.danger {
-          background: color-mix(in srgb, var(--red), 10%, transparent);
-          color: var(--red);
+          background: color-mix(in srgb, $color-error 10%, transparent);
+          color: $color-error;
         }
 
         &.info {
-          background: color-mix(in srgb, var(--blue), 10%, transparent);
-          color: var(--blue);
+          background: color-mix(in srgb, $color-info 10%, transparent);
+          color: $color-info;
         }
 
         &.secondary {
-          background: color-mix(in srgb, var(--color-text), 20%, transparent);
-          color: var(--color-text);
+          background: color-mix(in srgb, $color-text 20%, transparent);
+          color: $color-text;
         }
       }
     }

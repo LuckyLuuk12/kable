@@ -21,6 +21,7 @@
   // ------------------------------------------------------
   --space-scale: 1;
 
+  --space-2xs: calc(2px * var(--space-scale));
   --space-xs: calc(var(--space-1) * var(--space-scale));
   --space-sm: calc(var(--space-2) * var(--space-scale));
   --space-md: calc(var(--space-3) * var(--space-scale));
@@ -46,6 +47,7 @@ $space-7: var(--space-7) !default;
 $space-8: var(--space-8) !default;
 
 // Semantic aliases (recommended for components)
+$space-2xs: var(--space-2xs) !default;
 $space-xs: var(--space-xs) !default;
 $space-sm: var(--space-sm) !default;
 $space-md: var(--space-md) !default;

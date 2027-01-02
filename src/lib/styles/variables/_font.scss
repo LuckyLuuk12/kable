@@ -18,6 +18,7 @@
   --font-scale: 1;
 
   // Semantic sizes (scaled)
+  --font-2xs: calc(11px * var(--font-scale));
   --font-xs: calc(var(--font-1) * var(--font-scale));
   --font-sm: calc(var(--font-2) * var(--font-scale));
   --font-md: calc(var(--font-3) * var(--font-scale));
@@ -42,6 +43,7 @@
   --font-tracking-tight: -0.02em;
   --font-tracking-normal: 0em;
   --font-tracking-wide: 0.02em;
+  --font-tracking-wider: 0.1em;
 }
 
 // endregion
@@ -58,6 +60,7 @@ $font-display: var(--font-display) !default;
 // endregion
 
 // region Font Sizes
+$font-2xs: var(--font-2xs) !default;
 $font-xs: var(--font-xs) !default;
 $font-sm: var(--font-sm) !default;
 $font-md: var(--font-md) !default;
@@ -85,4 +88,5 @@ $font-line-relaxed: var(--font-line-relaxed) !default;
 $font-tracking-tight: var(--font-tracking-tight) !default;
 $font-tracking-normal: var(--font-tracking-normal) !default;
 $font-tracking-wide: var(--font-tracking-wide) !default;
+$font-tracking-wider: var(--font-tracking-wider) !default;
 // endregion

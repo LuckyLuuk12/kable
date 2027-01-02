@@ -1,5 +1,4 @@
-import { type CreateProfileRequest, type KableProfile, type LoaderKind, type ProfileVersion, api, error, log } from "#lib";
-import { SvelteDate } from "svelte/reactivity";
+import { type CreateProfileRequest, type KableProfile, type LoaderKind, type ProfileVersion, type RemovedProfileStatistics, api, error, log } from "#lib";
 import type { Service } from "./app.svelte";
 import { app } from "./app.svelte";
 
@@ -10,7 +9,7 @@ export type ProfileStatistics = {
   totalLaunches: number;
   favoriteCount: number;
   averageLaunchesPerProfile: number;
-  mostPlayedProfile: KableProfile | null;
+  mostPlayedProfile: { name: string; playtimeMs: number; isRemoved: boolean } | null;
   mostUsedLoader: string | null;
   loaderCounts: Record<string, number>;
 };
@@ -21,6 +20,9 @@ export type AccountStatistics = {
 
 export class ProfilesService implements Service {
   profiles = $state<KableProfile[]>([]);
+
+  /** What is kept of removed profiles, see `refreshRemovedStatistics`. */
+  private removedStatistics = $state<RemovedProfileStatistics[]>([]);
 
   loaded = $state(false);
   loading = $state(false);
@@ -199,6 +201,12 @@ export class ProfilesService implements Service {
     }
   }
 
+  /** The image that the user chose for a profile, or `null` if it has none that can be shown. */
+  getCustomIcon(profile: KableProfile): string | null {
+    const icon = profile.metadata.icon;
+    return icon && /^(data:|http|file:|\/)/.test(icon) ? icon : null;
+  }
+
   getLoaderImage(loader: LoaderKind): string {
     switch (loader) {
       case "vanilla":
@@ -270,48 +278,67 @@ export class ProfilesService implements Service {
     }
   }
 
+  /**
+   * Loads what is kept of removed profiles, which `getStatistics` includes from then on.
+   */
+  async refreshRemovedStatistics(): Promise<void> {
+    try {
+      this.removedStatistics = await api.getRemovedProfileStatistics();
+    } catch (err) {
+      error("[ProfilesService] Failed to load the statistics of removed profiles", err);
+    }
+  }
+
+  /**
+   * Everything that was ever played counts, also in profiles that are removed by now. Only `totalProfiles` and
+   * `favoriteCount` are about the current profiles.
+   */
   public getStatistics(): AccountStatistics {
-    const profiles = this.profiles;
+    const played = [
+      ...this.profiles.map(({ metadata, version }) => ({
+        name: metadata.name || version.id,
+        loader: version.loader,
+        lastUsed: metadata.last_used,
+        playtimeMs: metadata.total_time_played_ms,
+        launches: metadata.times_launched,
+        isRemoved: false,
+      })),
+      ...this.removedStatistics.map((removed) => ({
+        name: removed.name,
+        loader: removed.loader,
+        lastUsed: removed.last_used,
+        playtimeMs: removed.total_time_played_ms,
+        launches: removed.times_launched,
+        isRemoved: true,
+      })),
+    ];
 
-    const totalProfiles = profiles.length;
+    const totalPlaytimeMs = played.reduce((total, { playtimeMs }) => total + playtimeMs, 0);
 
-    const totalPlaytimeMs = profiles.reduce((total, profile) => total + profile.metadata.total_time_played_ms, 0);
+    const totalLaunches = played.reduce((total, { launches }) => total + launches, 0);
 
-    const totalLaunches = profiles.reduce((total, profile) => total + profile.metadata.times_launched, 0);
+    const favoriteCount = this.profiles.filter((profile) => profile.metadata.favorite).length;
 
-    const favoriteCount = profiles.filter((profile) => profile.metadata.favorite).length;
-
-    const lastPlayedDate = profiles.reduce<string | null>((latest, profile) => {
-      const candidate = profile.metadata.last_used;
-
+    const lastPlayedDate = played.reduce<string | null>((latest, { lastUsed: candidate }) => {
       if (!candidate) return latest;
       if (!latest) return candidate;
 
-      const candidateDate = new SvelteDate(candidate);
-      const latestDate = new SvelteDate(latest);
+      const candidateTime = Date.parse(candidate);
+      const latestTime = Date.parse(latest);
 
-      if (Number.isNaN(candidateDate.getTime()) || Number.isNaN(latestDate.getTime())) {
-        return latest;
-      }
+      if (Number.isNaN(candidateTime) || Number.isNaN(latestTime)) return latest;
 
-      return candidateDate.getTime() > latestDate.getTime() ? candidate : latest;
+      return candidateTime > latestTime ? candidate : latest;
     }, null);
 
-    const mostPlayedProfile = profiles.reduce<KableProfile | null>((mostPlayed, profile) => {
-      if (!mostPlayed || profile.metadata.total_time_played_ms > mostPlayed.metadata.total_time_played_ms) {
-        return profile;
-      }
-
-      return mostPlayed;
-    }, null);
+    const mostPlayedProfile = played.reduce<(typeof played)[number] | null>(
+      (mostPlayed, profile) => (!mostPlayed || profile.playtimeMs > mostPlayed.playtimeMs ? profile : mostPlayed),
+      null,
+    );
 
     const loaderCounts: Record<string, number> = {};
 
-    for (const profile of profiles) {
-      const loader = profile.version.loader;
-
-      if (!loader) continue;
-
+    for (const { loader } of played) {
       loaderCounts[loader] = (loaderCounts[loader] ?? 0) + 1;
     }
 
@@ -326,11 +353,11 @@ export class ProfilesService implements Service {
     return {
       profiles: {
         totalPlaytimeMs,
-        totalProfiles,
+        totalProfiles: this.profiles.length,
         lastPlayedDate,
         totalLaunches,
         favoriteCount,
-        averageLaunchesPerProfile: totalProfiles > 0 ? totalLaunches / totalProfiles : 0,
+        averageLaunchesPerProfile: played.length > 0 ? Math.round((totalLaunches / played.length) * 10) / 10 : 0,
         mostPlayedProfile,
         mostUsedLoader,
         loaderCounts,

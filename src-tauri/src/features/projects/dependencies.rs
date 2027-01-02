@@ -1,13 +1,56 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::integrations::modrinth::ferinth_client::{get_project, get_version_data};
+use crate::integrations::modrinth::ferinth_client::CONCURRENT_REQUESTS;
 use crate::Logger;
 
 use api_types::profiles::KableProfile;
-use api_types::projects::{DependencyType, KableProject, Project, ProjectType, ResolvedDependency};
+use api_types::projects::{DependencyType, KableProject, Project, ProjectType, ResolvedDependency, VersionDependency};
+use futures::stream::{self, StreamExt};
 
-use crate::features::projects::management::get_installed_project;
+use crate::features::projects::catalog::{self, Requirements};
+use crate::features::projects::management::list_installed_files;
 use crate::features::projects::smart::resolve_version_id;
+
+/// A project and the version that is required of it, if any.
+type Requested = (String, Option<String>);
+
+/// The non-empty ID in an optional field of Modrinth.
+fn id_of(field: &Option<Option<String>>) -> Option<String> {
+    field.as_ref().and_then(|value| value.as_deref()).filter(|id| !id.trim().is_empty()).map(str::to_owned)
+}
+
+fn is_installable(dependency: &VersionDependency) -> bool {
+    !matches!(dependency.dependency_type, DependencyType::Incompatible | DependencyType::Embedded)
+}
+
+/// Loads the projects that a version depends on, all at the same time.
+async fn load_dependencies(profile: &KableProfile, requested: Vec<Requested>, loaded: &mut HashMap<Requested, Result<Project, String>>) {
+    let mut missing: Vec<Requested> = requested.into_iter().filter(|key| !loaded.contains_key(key)).collect();
+    missing.sort();
+    missing.dedup();
+
+    // One request for everything that can be asked for at once.
+    tokio::join!(
+        catalog::get_details(missing.iter().map(|(project_id, _)| project_id.clone()).collect(), catalog::Freshness::Cached),
+        catalog::get_versions(missing.iter().filter_map(|(_, version_id)| version_id.clone()).collect()),
+    );
+
+    // Dependencies are mods for mods; nothing else has any that Kable can install.
+    let requirements = &Requirements::of(profile, ProjectType::Mod);
+    let requests: Vec<_> = missing
+        .into_iter()
+        .map(|(project_id, version_id)| async move {
+            let project = match &version_id {
+                Some(version_id) => catalog::get_project_with_version(&project_id, version_id).await,
+                None => catalog::get_project_for(&project_id, requirements).await,
+            };
+
+            ((project_id, version_id), project)
+        })
+        .collect();
+
+    loaded.extend(stream::iter(requests).buffer_unordered(CONCURRENT_REQUESTS).collect::<Vec<_>>().await);
+}
 
 /// Resolve a project's dependencies recursively without installing anything.
 ///
@@ -28,14 +71,9 @@ pub async fn resolve_project_dependencies(
 ) -> Result<Vec<ResolvedDependency>, String> {
     let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
 
-    project
-        .versions
-        .iter()
-        .find(|version| version.id == version_id)
-        .ok_or_else(|| format!("Version {} was not found for project {}", version_id, project.project_id))?;
+    let project = catalog::get_project_with_version(&project.project_id, version_id).await?;
 
     type VersionKey = (String, String);
-    type ProjectKey = (ProjectType, String);
 
     struct DependencyNode {
         project: KableProject,
@@ -52,18 +90,11 @@ pub async fn resolve_project_dependencies(
 
     // Build a set of all projects already referenced by this profile.
     // Include disabled projects so they are not offered as new dependencies.
-    let mut existing_projects: HashSet<ProjectKey> = HashSet::new();
+    let mut existing_projects: HashSet<String> = HashSet::new();
 
     for project_type in [ProjectType::Mod, ProjectType::Resourcepack, ProjectType::Shader] {
-        let mut filenames = current_profile.settings.projects(project_type).enabled;
-
-        filenames.extend(current_profile.settings.projects(project_type).disabled);
-
-        for filename in filenames {
-            if let Some(installed_project) = get_installed_project(project_type, &filename).await? {
-                existing_projects.insert((installed_project.project.project_type, installed_project.project.project_id));
-            }
-        }
+        let files = list_installed_files(&current_profile, project_type).await?;
+        existing_projects.extend(files.into_iter().map(|file| file.project_id));
     }
 
     let root_key = (project.project_id.clone(), version_id.to_string());
@@ -73,8 +104,7 @@ pub async fn resolve_project_dependencies(
     let mut pending =
         vec![WorkItem { project: project.clone(), version_id: version_id.to_string(), parent_node: None, ancestry: root_ancestry }];
 
-    let mut project_cache: HashMap<String, Project> = HashMap::new();
-    project_cache.insert(project.project_id.clone(), project.clone());
+    let mut loaded: HashMap<Requested, Result<Project, String>> = HashMap::new();
 
     let mut selected_versions: HashMap<String, String> = HashMap::new();
     selected_versions.insert(project.project_id.clone(), version_id.to_string());
@@ -87,69 +117,50 @@ pub async fn resolve_project_dependencies(
             format!("Version {} was not found while resolving dependencies for {}", work.version_id, work.project.project_id)
         })?;
 
-        for dependency in parent_version.dependencies.clone().unwrap_or_default() {
-            let dependency_type = dependency.dependency_type;
+        let dependencies: Vec<VersionDependency> =
+            parent_version.dependencies.iter().flatten().filter(|dependency| is_installable(dependency)).cloned().collect();
 
-            match dependency_type {
-                DependencyType::Incompatible | DependencyType::Embedded => continue,
-                DependencyType::Required | DependencyType::Optional | DependencyType::Other => {}
-            }
+        // Some dependencies specify only a version ID. Resolve its
+        // project ID before checking whether the profile already has it.
+        let bare_versions: Vec<String> = dependencies
+            .iter()
+            .filter(|dependency| id_of(&dependency.project_id).is_none())
+            .filter_map(|dependency| id_of(&dependency.version_id))
+            .collect();
+        let (versions, error) = catalog::get_versions(bare_versions.clone()).await;
 
-            let dependency_version_id =
-                dependency.version_id.as_ref().and_then(|value| value.as_deref()).filter(|id| !id.trim().is_empty()).map(str::to_owned);
+        if let Some(missing) = bare_versions.iter().find(|id| !versions.contains_key(*id)) {
+            return Err(error.unwrap_or_else(|| {
+                format!("Dependency version {} required by {} was not found on Modrinth", missing, work.project.title)
+            }));
+        }
 
-            let mut dependency_project_id =
-                dependency.project_id.as_ref().and_then(|value| value.as_deref()).filter(|id| !id.trim().is_empty()).map(str::to_owned);
+        // An existing project satisfies the dependency regardless of
+        // enabled state or installed version.
+        let dependencies: Vec<(DependencyType, String, Option<String>)> = dependencies
+            .into_iter()
+            .filter_map(|dependency| {
+                let version_id = id_of(&dependency.version_id);
+                let project_id = id_of(&dependency.project_id).or_else(|| Some(versions.get(version_id.as_ref()?)?.project_id.clone()))?;
 
-            // Some dependencies specify only a version ID. Resolve its
-            // project ID before checking whether the profile already has it.
-            if dependency_project_id.is_none() {
-                let Some(exact_version_id) = dependency_version_id.as_ref() else {
-                    continue;
-                };
+                Some((dependency.dependency_type, project_id, version_id))
+            })
+            .filter(|(_, project_id, _)| !existing_projects.contains(project_id))
+            .collect();
 
-                let versions = get_version_data(vec![exact_version_id.clone()]).await.map_err(|error| {
-                    format!("Failed to resolve dependency version {} required by {}: {}", exact_version_id, work.project.title, error)
-                })?;
+        let requested = dependencies.iter().map(|(_, project_id, version_id)| (project_id.clone(), version_id.clone())).collect();
+        load_dependencies(&current_profile, requested, &mut loaded).await;
 
-                let version = versions.into_iter().find(|version| version.id == *exact_version_id).ok_or_else(|| {
-                    format!("Dependency version {} required by {} was not found on Modrinth", exact_version_id, work.project.title)
-                })?;
-
-                dependency_project_id = Some(version.project_id);
-            }
-
-            let Some(dependency_project_id) = dependency_project_id else {
-                continue;
+        for (dependency_type, dependency_project_id, dependency_version_id) in dependencies {
+            let dependency_project = match &loaded[&(dependency_project_id.clone(), dependency_version_id.clone())] {
+                Ok(project) => project.clone(),
+                Err(error) => {
+                    return Err(format!(
+                        "Failed to fetch dependency project {} required by {}: {}",
+                        dependency_project_id, work.project.title, error
+                    ));
+                }
             };
-
-            let dependency_project = if let Some(cached) = project_cache.get(&dependency_project_id) {
-                cached.clone()
-            } else {
-                let fetched = get_project(&dependency_project_id).await.map_err(|error| {
-                    format!("Failed to fetch dependency project {} required by {}: {}", dependency_project_id, work.project.title, error)
-                })?;
-
-                project_cache.insert(dependency_project_id.clone(), fetched.clone());
-
-                fetched
-            };
-
-            // An existing project satisfies the dependency regardless of
-            // enabled state or installed version.
-            let project_key = (dependency_project.project_type, dependency_project.project_id.clone());
-
-            if existing_projects.contains(&project_key) {
-                Logger::debug_global(
-                    &format!(
-                        "Skipping dependency {} ({:?}): already present in profile {}",
-                        dependency_project.title, dependency_project.project_type, current_profile.metadata.name
-                    ),
-                    Some(current_profile.id.as_str()),
-                );
-
-                continue;
-            }
 
             // Exact dependency versions are explicit requirements from the
             // parent version. Dependencies without an exact version ID use

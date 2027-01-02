@@ -1,18 +1,12 @@
 <script lang="ts">
 import { app } from "#lib";
-import { type ModalContext, MODAL_CONTEXT } from "#lib/utils/modal.js";
-import { setContext } from "svelte";
 
-function createContext(id: string): ModalContext {
-  return {
-    resolve(value: unknown) {
-      app.resolve(id, value);
-    },
+import type { ModalInstance } from "#lib/utils/modal.js";
 
-    dismiss() {
-      app.dismiss(id);
-    },
-  };
+import ModalContent from "./ModalContent.svelte";
+
+function dismissFromBackdrop(instance: ModalInstance): void {
+  if (!instance.isPersistent) app.dismiss(instance.id);
 }
 </script>
 
@@ -28,17 +22,14 @@ function createContext(id: string): ModalContext {
   }}
 >
   {#each app.stack as instance, index (instance.id)}
-    {@const context = createContext(instance.id)}
-    {@const _ = setContext(MODAL_CONTEXT, context)}
-
     <div
       class="modal-backdrop"
       style:z-index={5000 + index * 2}
-      onclick={() => app.dismiss(instance.id)}
+      onclick={() => dismissFromBackdrop(instance)}
       onkeydown={(e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          app.dismiss(instance.id);
+          dismissFromBackdrop(instance);
         }
       }}
       role="button"
@@ -46,12 +37,12 @@ function createContext(id: string): ModalContext {
     ></div>
 
     <div class="modal-container" style:z-index={5001 + index * 2}>
-      <instance.component {...instance.props} />
+      <ModalContent {instance} />
     </div>
   {/each}
 </div>
 
-<style>
+<style lang="scss">
 .modal-root {
   position: fixed;
   inset: 0;
@@ -63,7 +54,7 @@ function createContext(id: string): ModalContext {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 50%);
+  background: $color-overlay;
   pointer-events: auto;
 }
 

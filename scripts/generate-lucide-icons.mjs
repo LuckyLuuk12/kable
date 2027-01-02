@@ -1,8 +1,8 @@
 /**
- * Writes the Lucide icon theme, Kable's default one, to `static/icons/lucide.json`.
+ * Writes the Lucide icon theme to `static/icons/lucide.json`.
  *
  * To add an icon: add a line to `ICONS` with the name Kable uses and its name on https://lucide.dev/icons,
- * then run `npm run generate:icons`. The result is committed.
+ * add it to the other themes too, and run `npm run generate:icons`. The result is committed.
  */
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -1,6 +1,19 @@
-import { type DeviceCodeResponse, type KableAccount, api } from "#lib";
+import { type AccountProblem, type AccountRefresh, type DeviceCodeResponse, type KableAccount, api, error as logError } from "#lib";
+import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 import { SvelteDate } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
+
+/** What the user can do about an account that could not be refreshed. */
+const PROBLEM_MESSAGES: Record<AccountProblem, string> = {
+  offline: "None of the sign-in servers can be reached. Check your internet connection and firewall.",
+  servers_down: "The servers of Microsoft or Mojang are having problems. This is not caused by Kable, so try again later.",
+  rate_limited: "Microsoft or Mojang received too many requests. Wait a few minutes before you try again.",
+  sign_in_again: "Your Microsoft session has ended. Sign in again to keep using this account.",
+  no_xbox_profile: "This Microsoft account has no Xbox profile. Create one at xbox.com, then try again.",
+  child_account: "This is a child account. An adult has to add it to a Microsoft family before it can play.",
+  no_minecraft_profile: "This account has no Minecraft profile. Check that it owns Minecraft: Java Edition and has a player name.",
+  unknown: "Something unexpected went wrong while refreshing this account.",
+};
 
 export class AuthService implements Service {
   accounts = $state<KableAccount[]>([]);
@@ -11,20 +24,51 @@ export class AuthService implements Service {
 
   loaded = $state(false);
 
+  refreshing = $state(false);
+
+  private unlisten: UnlistenFn | null = null;
+
   async init() {
     if (this.loaded) return;
 
     this.loading = true;
 
     try {
-      const [accounts, active] = await Promise.all([api.listAccounts(), api.getActiveAccount()]);
+      // The backend also refreshes accounts by itself, in the background and when a game is launched.
+      this.unlisten ??= await listen("accounts-updated", () => {
+        this.reload().catch((cause) => logError("Failed to reload accounts:", cause));
+      });
 
-      this.accounts = accounts;
-      this.activeAccount = active;
+      await this.reload();
       this.loaded = true;
     } finally {
       this.loading = false;
     }
+  }
+
+  private async reload() {
+    const [accounts, active] = await Promise.all([api.listAccounts(), api.getActiveAccount()]);
+
+    this.accounts = accounts;
+    this.activeAccount = active;
+  }
+
+  /**
+   * Refreshes an account now, even if its token is still valid, and checks the sign-in servers.
+   * The backend announces the refreshed account itself.
+   */
+  async refreshAccount(account: KableAccount): Promise<AccountRefresh> {
+    this.refreshing = true;
+
+    try {
+      return await api.refreshAccount(account.local_id);
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
+  getProblemMessage(problem: AccountProblem): string {
+    return PROBLEM_MESSAGES[problem];
   }
 
   async startAuth(): Promise<DeviceCodeResponse> {
@@ -35,6 +79,22 @@ export class AuthService implements Service {
     } finally {
       this.authenticating = false;
     }
+  }
+
+  /**
+   * Opens Microsoft's sign-in page in the browser, where the user has to enter the code.
+   *
+   * The address has to stay as it is: with the code filled in (`?otc=`), Microsoft refuses the sign-in.
+   */
+  async openSignInPage(verificationUri: string): Promise<void> {
+    await api.openUrl(verificationUri);
+  }
+
+  /**
+   * Stops waiting for the user to sign in, which makes `completeAuth` fail.
+   */
+  async cancelAuth(deviceCode: string): Promise<void> {
+    await api.cancelAuthentication(deviceCode);
   }
 
   /**
@@ -54,14 +114,12 @@ export class AuthService implements Service {
         this.accounts = [...this.accounts, account];
       }
 
-      if (!this.activeAccount) {
+      // Signing in again replaces the session of the active account
+      if (!this.activeAccount || this.activeAccount.local_id === account.local_id) {
         this.activeAccount = account;
       }
 
       return account;
-    } catch (error) {
-      console.error("Failed to authenticate account:", error);
-      throw error;
     } finally {
       this.authenticating = false;
     }
@@ -112,23 +170,18 @@ export class AuthService implements Service {
     return `${this.getAccountDisplayName(account)}'s avatar`;
   }
 
-  getAccountStatus(account: KableAccount | null): "online" | "offline" | "expired" {
+  getAccountStatus(account: KableAccount | null, now: number = Date.now()): "online" | "offline" | "expired" {
     if (!account) return "offline";
 
-    if (account.access_token_expires_at) {
-      const expiryDate = new SvelteDate(account.access_token_expires_at);
+    // The backend clears the date of a session that it can't use anymore.
+    const expiresAt = Date.parse(account.access_token_expires_at);
 
-      if (expiryDate <= new SvelteDate()) {
-        return "expired";
-      }
-    }
-
-    return "online";
+    return expiresAt > now ? "online" : "expired";
   }
 
   formatTokenExpiry(account: KableAccount | null, now: number = Date.now()): string {
-    if (!account || !account.access_token_expires_at) {
-      return "Never expires";
+    if (!account?.access_token_expires_at) {
+      return "Expired";
     }
 
     const expiryDate = new SvelteDate(account.access_token_expires_at);
@@ -168,6 +221,8 @@ export class AuthService implements Service {
   }
 
   async destroy() {
+    this.unlisten?.();
+    this.unlisten = null;
     this.accounts = [];
     this.activeAccount = null;
     this.loaded = false;

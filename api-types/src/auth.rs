@@ -64,6 +64,55 @@ pub struct KableAccountsJson {
     pub mojang_client_token: String,
 }
 
+/// The outcome of refreshing an account on request.
+#[derive(Debug, Serialize, Clone, specta::Type)]
+pub struct AccountRefresh {
+    pub account: KableAccount,
+    /// Why the account could not be refreshed, or `None` when it was.
+    pub problem: Option<AccountProblem>,
+    /// The technical description of the problem.
+    pub details: Option<String>,
+    pub servers: Vec<AuthServer>,
+}
+
+/// Why an account could not be refreshed, as far as it matters for what the user can do about it.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountProblem {
+    /// None of the servers can be reached.
+    Offline,
+    /// A server of Microsoft or Mojang fails or does not answer.
+    ServersDown,
+    /// Too many attempts in a short time.
+    RateLimited,
+    /// Microsoft no longer accepts the saved session, or there is none.
+    SignInAgain,
+    /// The Microsoft account has no Xbox profile.
+    NoXboxProfile,
+    /// The account of a child, that has to be added to a Microsoft family first.
+    ChildAccount,
+    /// The account has no Minecraft profile, for example because it does not own the game.
+    NoMinecraftProfile,
+    Unknown,
+}
+
+/// A server that is needed to sign in or to play online.
+#[derive(Debug, Serialize, Clone, PartialEq, Eq, specta::Type)]
+pub struct AuthServer {
+    pub name: String,
+    pub host: String,
+    pub state: AuthServerState,
+}
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthServerState {
+    Online,
+    /// It answers, but with errors.
+    Failing,
+    Unreachable,
+}
+
 // Secrets must not end up in logs, so types with them only print what identifies them.
 
 /// Printed instead of a secret.

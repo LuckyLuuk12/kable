@@ -17,6 +17,7 @@ import {
   error,
   log
 } from "#lib";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { SvelteSet } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
 
@@ -41,7 +42,22 @@ export class ProjectsService implements Service {
 
   private pendingMutations = new Map<string, Promise<unknown>>();
 
-  async init() { }
+  private unlisten: UnlistenFn | null = null;
+
+  async init() {
+    // Lists show the details that are on the disk right away; the backend renews old ones in the background.
+    this.unlisten ??= await listen("projects-updated", () => {
+      const profile = app.profilesService.profiles.find(
+        (candidate) => candidate.id === this.loadedForProfileId,
+      );
+
+      if (profile) {
+        this.reload(profile).catch((err) =>
+          error("[ProjectsService] Failed to show renewed projects", err),
+        );
+      }
+    });
+  }
 
   private getProjectId(project: KableProject): string {
     return project.project.project_id;
@@ -218,6 +234,22 @@ export class ProjectsService implements Service {
       return this.pendingLoad;
     }
 
+    return this.fetchProjects(profile, force);
+  }
+
+  /**
+   * Shows the current projects of a profile, without asking Modrinth for known details again.
+   */
+  async reload(profile: KableProfile): Promise<void> {
+    this.ensureProfile(profile);
+
+    return this.fetchProjects(profile, false);
+  }
+
+  private async fetchProjects(
+    profile: KableProfile,
+    force: boolean,
+  ): Promise<void> {
     const generation = this.profileGeneration;
     const version = ++this.loadVersion;
 
@@ -374,12 +406,19 @@ export class ProjectsService implements Service {
         dependencies,
         onConfirm: async (selectedDependencies: KableProject[]) => {
           try {
-            for (const dependency of selectedDependencies) {
-              await this.download(
-                profile,
-                dependency.project,
-                dependency.version_id,
-              );
+            const results = await Promise.allSettled(
+              selectedDependencies.map((dependency) =>
+                this.download(
+                  profile,
+                  dependency.project,
+                  dependency.version_id,
+                ),
+              ),
+            );
+            const failed = results.find((result) => result.status === "rejected");
+
+            if (failed) {
+              throw failed.reason;
             }
 
             await this.download(profile, project, versionId);
@@ -653,9 +692,10 @@ export class ProjectsService implements Service {
   async checkUpdates(
     profile: KableProfile,
     projectType: ProjectType,
+    force = false,
   ): Promise<UpdateMap[]> {
     try {
-      return await api.checkForUpdates(profile, projectType);
+      return await api.checkForUpdates(profile, projectType, force);
     } catch (err) {
       error("Failed to check project updates", err);
       throw err;
@@ -737,11 +777,15 @@ export class ProjectsService implements Service {
     const generation = this.profileGeneration;
 
     try {
-      const updated = await api.updateAllProjects(profile, projectType);
+      let updated: KableProject[];
 
-      if (this.isCurrentProfile(profile.id, generation)) {
-        this.replaceTypeProjects(projectType, updated);
-        this.notifyEnabledStateChanged();
+      try {
+        updated = await api.updateAllProjects(profile, projectType);
+      } finally {
+        // When one update fails, the others are still installed.
+        if (this.isCurrentProfile(profile.id, generation)) {
+          await this.reload(profile).catch(() => undefined);
+        }
       }
 
       app.notificationService.success(
@@ -759,6 +803,65 @@ export class ProjectsService implements Service {
       );
       throw err;
     }
+  }
+
+  /**
+   * All versions of a project. Projects in lists have only their installed version.
+   */
+  async getVersions(project: Project): Promise<ProjectVersion[]> {
+    try {
+      return await api.getProjectVersions(project.project_id);
+    } catch (err) {
+      error("Failed to load project versions", err);
+      throw err;
+    }
+  }
+
+  async findLatestCompatibleVersion(
+    profile: KableProfile,
+    project: Project,
+  ): Promise<ProjectVersion | null> {
+    try {
+      return await api.getLatestCompatibleVersion(
+        profile,
+        project.project_id,
+        project.project_type,
+      );
+    } catch (err) {
+      error("Failed to find a compatible version", err);
+      throw err;
+    }
+  }
+
+  /**
+   * Whether a project likely has a version for the profile, judged without loading its versions.
+   */
+  mayBeCompatible(profile: KableProfile, project: Project): boolean {
+    const gameVersions = project.game_versions ?? [];
+    const loaders = (project.loaders ?? []).map((loader) =>
+      loader.toLowerCase(),
+    );
+    const minecraftVersion = profile.version.minecraft_version;
+    const profileLoader = String(profile.version.loader)
+      .toLowerCase()
+      .replace(/^iris_/, "");
+
+    if (
+      minecraftVersion &&
+      gameVersions.length > 0 &&
+      !gameVersions.includes(minecraftVersion)
+    ) {
+      return false;
+    }
+
+    const loaderRelevant =
+      project.project_type === "mod" || project.project_type === "modpack";
+
+    return (
+      !loaderRelevant ||
+      loaders.length === 0 ||
+      loaders.includes(profileLoader)
+    );
   }
 
   getCompatibleVersions(
@@ -820,6 +923,8 @@ export class ProjectsService implements Service {
   }
 
   async destroy(): Promise<void> {
+    this.unlisten?.();
+    this.unlisten = null;
     this.resetProfile(null);
   }
 

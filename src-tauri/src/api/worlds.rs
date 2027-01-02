@@ -1,4 +1,5 @@
 use crate::integrations::minecraft::saves;
+use crate::system::activity;
 
 use api_types::worlds::{NbtValue, World, WorldDatapack, WorldDimension, WorldLevel, WorldPlayer, WorldRegionStorage, WorldSummary};
 
@@ -8,7 +9,7 @@ use uuid::Uuid;
 #[tauri::command]
 #[specta::specta]
 pub async fn load_worlds() -> Result<Vec<WorldSummary>, String> {
-    saves::world::load_worlds().await
+    activity::run("Loading worlds", saves::world::load_worlds()).await
 }
 
 #[tauri::command]

@@ -11,3 +11,4 @@ pub use config::initialize;
 pub use runtime::__macro_get_or_compute;
 pub use runtime::get_or_compute;
 pub use runtime::{invalidate, invalidate_all, invalidate_group, invalidate_memory, invalidate_no_args, list_entries, CacheEntryInfo};
+pub use runtime::{read_entry, store_entry, StoredEntry};

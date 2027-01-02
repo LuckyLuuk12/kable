@@ -9,6 +9,7 @@ use tauri_plugin_updater::UpdaterExt;
 use url::Url;
 
 use crate::constants::KABLE_GITHUB_RELEASES;
+use crate::system::activity;
 use crate::Logger;
 
 const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/LuckyLuuk12/kable/releases";
@@ -375,6 +376,20 @@ pub async fn check_for_updates(include_prerelease: bool) -> Result<Option<Update
     }
 }
 
+/// Passes the progress of the updater on to the current activity.
+fn report_to(transfer: &activity::Transfer) -> impl FnMut(usize, Option<u64>) + '_ {
+    let mut size_known = false;
+
+    move |received, size| {
+        if let Some(size) = size.filter(|_| !size_known) {
+            transfer.set_size(size);
+            size_known = true;
+        }
+
+        transfer.advance(received);
+    }
+}
+
 /// Downloads and installs the selected update immediately.
 ///
 /// This operation is deliberately unavailable in development builds.
@@ -397,11 +412,17 @@ pub async fn install_update(include_prerelease: bool) -> Result<(), String> {
 
             log_info(&format!("Installing update {current} -> {version}"));
 
-            update.download_and_install(|_, _| {}, || {}).await.map_err(|error| {
+            activity::phase("Downloading Kable");
+
+            let transfer = activity::Transfer::start(&format!("Kable {version}"), None, None);
+
+            update.download_and_install(report_to(&transfer), || activity::phase("Installing Kable")).await.map_err(|error| {
                 let message = format!("Failed to download or install update {version}: {error}");
                 log_error(&message);
                 message
             })?;
+
+            transfer.finish();
 
             log_info(&format!("Update {version} installed successfully"));
             Ok(())
@@ -441,11 +462,17 @@ pub async fn download_update(include_prerelease: bool) -> Result<String, String>
 
             log_info(&format!("Downloading update {current} -> {version}"));
 
-            let downloaded_bytes = update.download(|_, _| {}, || {}).await.map_err(|error| {
+            activity::phase("Downloading Kable");
+
+            let transfer = activity::Transfer::start(&format!("Kable {version}"), None, None);
+
+            let downloaded_bytes = update.download(report_to(&transfer), || {}).await.map_err(|error| {
                 let message = format!("Failed to download update {version} from release '{}': {error}", release.name);
                 log_error(&message);
                 message
             })?;
+
+            transfer.finish();
 
             if downloaded_bytes.is_empty() {
                 let message = format!("Downloaded update {version} contains no data");

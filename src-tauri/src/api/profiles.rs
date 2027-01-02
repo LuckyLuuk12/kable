@@ -1,9 +1,9 @@
-use crate::features::profiles::{create, import, loader_version, management, shortcut};
+use crate::features::profiles::{create, import, loader_version, management, shortcut, statistics};
 use crate::integrations::loaders;
 use crate::system::activity;
 use api_types::profiles::CreateProfileRequest;
 use api_types::{
-    profiles::{KableProfile, ProfileVersion, Versions},
+    profiles::{KableProfile, ProfileVersion, RemovedProfileStatistics, Versions},
     projects::KableProject,
 };
 
@@ -25,6 +25,13 @@ pub async fn delete_profile(id: String) -> Result<(), String> {
     management::delete_profile(&id).await
 }
 
+/// Lists what is kept of removed profiles, for the total statistics.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_removed_profile_statistics() -> Result<Vec<RemovedProfileStatistics>, String> {
+    statistics::removed_profiles().await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn modify_profile(old_profile: KableProfile, new_profile: KableProfile) -> Result<KableProfile, String> {
@@ -35,19 +42,20 @@ pub async fn modify_profile(old_profile: KableProfile, new_profile: KableProfile
 #[tauri::command]
 #[specta::specta]
 pub async fn list_loader_versions(profile: KableProfile) -> Result<Vec<ProfileVersion>, String> {
-    loader_version::list_loader_versions(&profile).await
+    let title = format!("Loading versions for {}", profile.metadata.name);
+    activity::run(title, loader_version::list_loader_versions(&profile)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn get_versions() -> Result<Versions, String> {
-    loaders::get_versions().await
+    activity::run("Loading versions", loaders::get_versions()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn refresh_versions() -> Result<Versions, String> {
-    loaders::refresh_versions().await
+    activity::run("Refreshing versions", loaders::refresh_versions()).await
 }
 
 #[tauri::command]
@@ -71,7 +79,8 @@ pub async fn is_project_enabled(profile: KableProfile, kable_project: KableProje
 #[tauri::command]
 #[specta::specta]
 pub async fn export_profile(profile: KableProfile, destination: String) -> Result<String, String> {
-    let path = import::export_profile(&profile, &destination).await?;
+    let title = format!("Exporting {}", profile.metadata.name);
+    let path = activity::run(title, import::export_profile(&profile, &destination)).await?;
     Ok(path.to_string_lossy().into_owned())
 }
 

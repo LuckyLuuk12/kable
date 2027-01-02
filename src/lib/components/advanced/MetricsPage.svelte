@@ -484,11 +484,11 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   gap: $space-sm;
   min-width: 0;
   color: $color-text-muted;
-  font-size: 0.78rem;
+  font-size: $font-xs;
 
   strong {
     color: $color-text;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -522,7 +522,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   align-items: center;
   gap: $space-xs;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   white-space: nowrap;
 }
 
@@ -547,8 +547,8 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   font: inherit;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-hover;
@@ -568,7 +568,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
 .secondary-btn {
   padding: $space-sm $space-md;
-  font-size: 0.78rem;
+  font-size: $font-xs;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -606,12 +606,12 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   justify-content: space-between;
   gap: $space-sm;
   color: $color-text-muted;
-  font-size: 0.78rem;
+  font-size: $font-xs;
 }
 
 .metric-value {
   color: $color-text;
-  font-size: 1.45rem;
+  font-size: $font-2xl;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -619,7 +619,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
 .metric-caption {
   color: $color-text-muted;
-  font-size: 0.73rem;
+  font-size: $font-xs;
 }
 
 .growth-positive {
@@ -642,8 +642,8 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   border-radius: inherit;
   background: $color-accent;
   transition:
-    width 250ms ease,
-    background 250ms ease;
+    width $motion-lg $motion-ease-in-out,
+    background $motion-lg $motion-ease-in-out;
 
   &.warning {
     background: $color-warning;
@@ -664,21 +664,21 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   h2 {
     margin: 0;
     color: $color-text;
-    font-size: 0.9rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 
   p {
     margin: $space-xs 0 0;
     color: $color-text-muted;
-    font-size: 0.75rem;
+    font-size: $font-xs;
   }
 }
 
 .sample-count {
   flex-shrink: 0;
   color: $color-text-muted;
-  font-size: 0.73rem;
+  font-size: $font-xs;
   font-variant-numeric: tabular-nums;
 }
 
@@ -692,9 +692,9 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 2px 0 12px;
+  padding: $space-2xs 0 $space-md;
   color: $color-text-muted;
-  font-size: 0.68rem;
+  font-size: $font-2xs;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -726,7 +726,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   gap: $space-md;
   margin-top: $space-sm;
   color: $color-text-muted;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
   font-variant-numeric: tabular-nums;
 }
 
@@ -743,11 +743,11 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   p {
     margin: 0;
     color: $color-text;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 
   span {
-    font-size: 0.75rem;
+    font-size: $font-xs;
   }
 }
 
@@ -767,11 +767,11 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
   span {
     color: $color-text-muted;
-    font-size: 0.73rem;
+    font-size: $font-xs;
   }
 
   strong {
-    font-size: 0.88rem;
+    font-size: $font-sm;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -797,8 +797,8 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
 
   p {
     margin: 0;
-    font-size: 0.76rem;
-    line-height: 1.55;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
 }
 
@@ -809,7 +809,7 @@ const chartPoints = $derived(samples.map((sample, index) => `${chartX(index)},${
   h2 {
     margin: 0 0 $space-xs;
     color: $color-text;
-    font-size: 0.9rem;
+    font-size: $font-sm;
   }
 }
 

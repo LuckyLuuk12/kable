@@ -40,6 +40,19 @@
   --temp: #695530; // super ugly brown to quickly replace old variables to this temp variable, should never be found in final app.
 
   // ------------------------------------------------------
+  // Hues (to tell things apart, such as navbar icons and code)
+  // ------------------------------------------------------
+  --color-red: #f87171;
+  --color-orange: #fb923c;
+  --color-yellow: #facc15;
+  --color-green: #4ade80;
+  --color-cyan: #22d3ee;
+  --color-blue: #60a5fa;
+  --color-purple: #a78bfa;
+  --color-pink: #f472b6;
+  --color-gray: #94a3b8;
+
+  // ------------------------------------------------------
   // Status colors
   // ------------------------------------------------------
   --color-success: #22c55e;
@@ -96,6 +109,17 @@ $color-accent-muted: var(--color-accent-muted) !default;
 $color-accent-secondary: var(--color-accent-secondary) !default;
 $color-accent-tertiary: var(--color-accent-tertiary) !default;
 $color-accent-quaternary: var(--color-accent-quaternary) !default;
+
+// Hues
+$color-red: var(--color-red) !default;
+$color-orange: var(--color-orange) !default;
+$color-yellow: var(--color-yellow) !default;
+$color-green: var(--color-green) !default;
+$color-cyan: var(--color-cyan) !default;
+$color-blue: var(--color-blue) !default;
+$color-purple: var(--color-purple) !default;
+$color-pink: var(--color-pink) !default;
+$color-gray: var(--color-gray) !default;
 
 // Status colors
 $color-success: var(--color-success) !default;

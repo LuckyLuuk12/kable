@@ -7,7 +7,7 @@ use std::{
 
 use api_types::projects::{LikedProject, Project, ProjectType};
 
-use crate::{constants::LIKED_PROJECTS_FILE, system::fs::launcher_dir};
+use crate::{constants::LIKED_PROJECTS_FILE, features::projects::catalog::Freshness, system::fs::launcher_dir};
 
 static LIKED_PROJECTS_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -62,13 +62,22 @@ pub async fn list_liked_projects() -> Result<Vec<Project>, String> {
         read_liked_projects()?
     };
 
-    let mut projects = Vec::with_capacity(liked_projects.len());
+    let project_ids = liked_projects.iter().map(|project| project.project_id.clone()).collect();
+    let (mut details, error) = super::catalog::get_details(project_ids, Freshness::Cached).await;
 
-    for liked_project in liked_projects {
-        let project = super::management::fetch_project_from_modrinth(liked_project.project_id).await?;
-
-        projects.push(project);
+    if let Some(error) = error.filter(|_| details.is_empty()) {
+        return Err(error);
     }
+
+    // Projects that no longer exist stay listed, so that they can be removed.
+    let projects = liked_projects
+        .into_iter()
+        .map(|liked| {
+            details
+                .remove(&liked.project_id)
+                .unwrap_or_else(|| super::catalog::unavailable_project(&liked.project_id, liked.project_type, &liked.project_id))
+        })
+        .collect();
 
     Ok(projects)
 }

@@ -13,10 +13,7 @@ pub async fn authenticate(token: MicrosoftToken) -> Result<KableAccount, String>
 pub async fn from_microsoft_token(token: MicrosoftToken) -> Result<KableAccount, String> {
     let minecraft_flow = MinecraftAuthorizationFlow::new(crate::system::net::http().clone());
 
-    let minecraft_token = minecraft_flow
-        .exchange_microsoft_token(&token.access_token)
-        .await
-        .map_err(|e| format!("Failed to exchange Microsoft token for Minecraft token: {}", e))?;
+    let minecraft_token = minecraft_flow.exchange_microsoft_token(&token.access_token).await.map_err(auth::AuthError::from)?;
 
     // This value is not the Minecraft player's UUID.
     // Do not assume it is the numeric Xbox XUID used by ${auth_xuid}.

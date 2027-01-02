@@ -618,11 +618,11 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
   min-width: 20rem;
   box-sizing: border-box;
   margin: 0;
-  padding: 0.875rem;
+  padding: $space-md;
 
   background: $color-surface-2;
   border: 1px solid $color-border;
-  border-radius: 0.625rem;
+  border-radius: $radius-lg;
 
   &.collapsed {
     width: auto;
@@ -639,7 +639,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
   .ram-header-right {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
     flex-shrink: 0;
   }
 
@@ -648,7 +648,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: $space-sm;
 
     background: transparent;
     border: none;
@@ -656,8 +656,8 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     color: $color-text-muted;
     cursor: pointer;
     transition:
-      background 0.15s ease,
-      color 0.15s ease;
+      background $motion-sm $motion-ease-in-out,
+      color $motion-sm $motion-ease-in-out;
 
     &:hover {
       background: $color-surface-3;
@@ -684,17 +684,17 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
   .collapsed-toggle {
     min-height: 2.5rem;
-    padding: 0.625rem 0.75rem;
+    padding: $space-sm $space-md;
     color: $color-text;
-    font-size: 0.8125rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 
   .collapsed-ram-value {
-    padding-left: 0.5rem;
+    padding-left: $space-sm;
     border-left: 1px solid $color-border;
     color: $color-accent;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-variant-numeric: tabular-nums;
   }
 
@@ -705,30 +705,30 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    margin: 1rem 0 0;
+    margin: $space-lg 0 0;
   }
 
   .ram-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: $space-md;
 
-    margin-bottom: 0.625rem;
+    margin-bottom: $space-sm;
 
     .profile-info {
       display: flex;
       flex: 1;
       flex-direction: column;
       min-width: 0;
-      gap: 0.25rem;
+      gap: $space-xs;
     }
 
     .installation-name {
       overflow: hidden;
 
       color: $color-text;
-      font-size: 0.8125rem;
+      font-size: $font-sm;
       font-weight: 600;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -737,10 +737,10 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     .system-ram {
       display: flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: $space-xs;
 
       color: $color-text-muted;
-      font-size: 0.6875rem;
+      font-size: $font-2xs;
 
       :global(svg) {
         width: 0.8125rem;
@@ -752,7 +752,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
       flex-shrink: 0;
 
       color: $color-accent;
-      font-size: 0.75rem;
+      font-size: $font-xs;
       font-weight: 600;
       white-space: nowrap;
     }
@@ -760,7 +760,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
   .ram-setting {
     & + .ram-setting {
-      margin-top: 0.25rem;
+      margin-top: $space-xs;
       border-top: 1px solid $color-border;
     }
 
@@ -769,19 +769,19 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
       width: 100%;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: $space-md;
 
-      padding: 0.625rem 0.125rem;
+      padding: $space-sm $space-2xs;
 
       background: transparent;
       border: none;
-      border-radius: 0.25rem;
+      border-radius: $radius-md;
 
       color: $color-text;
       text-align: left;
 
       cursor: pointer;
-      transition: color 0.15s ease;
+      transition: color $motion-sm $motion-ease-in-out;
 
       &:hover {
         color: $color-accent;
@@ -801,43 +801,43 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
       .setting-title {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: $space-sm;
         min-width: 0;
       }
 
       .setting-name {
-        font-size: 0.8125rem;
+        font-size: $font-sm;
         font-weight: 500;
       }
 
       .setting-summary {
-        padding: 0.125rem 0.375rem;
+        padding: $space-2xs $space-xs;
 
         background: $color-surface-3;
         border: 1px solid $color-border;
-        border-radius: 0.25rem;
+        border-radius: $radius-md;
 
         color: $color-text-muted;
-        font-size: 0.6875rem;
+        font-size: $font-2xs;
         font-weight: 500;
         white-space: nowrap;
       }
     }
 
     .setting-content {
-      padding: 0.25rem 0.125rem 0.75rem;
+      padding: $space-xs $space-2xs $space-md;
     }
 
     .setting-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      margin-bottom: 0.75rem;
+      gap: $space-sm;
+      margin-bottom: $space-md;
 
       label {
         color: $color-text-muted;
-        font-size: 0.75rem;
+        font-size: $font-xs;
         font-weight: 500;
       }
     }
@@ -845,30 +845,30 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     .ram-input-group {
       display: flex;
       align-items: center;
-      gap: 0.375rem;
+      gap: $space-xs;
       flex-shrink: 0;
 
       .ram-input {
         box-sizing: border-box;
         width: 4.25rem;
         height: 2rem;
-        padding: 0 0.375rem;
+        padding: 0 $space-xs;
 
         appearance: textfield;
         background: $color-surface-3;
         border: 1px solid $color-border;
-        border-radius: 0.3125rem;
+        border-radius: $radius-md;
 
         color: $color-text;
         font-family: inherit;
-        font-size: 0.75rem;
+        font-size: $font-xs;
         font-variant-numeric: tabular-nums;
         text-align: right;
 
         transition:
-          border-color 0.15s ease,
-          box-shadow 0.15s ease,
-          background 0.15s ease;
+          border-color $motion-sm $motion-ease-in-out,
+          box-shadow $motion-sm $motion-ease-in-out,
+          background $motion-sm $motion-ease-in-out;
 
         &::-webkit-inner-spin-button,
         &::-webkit-outer-spin-button {
@@ -883,7 +883,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
         &:focus {
           outline: none;
           border-color: $color-accent;
-          box-shadow: 0 0 0 2px rgba($color-accent, 0.15);
+          box-shadow: 0 0 0 2px color-mix(in srgb, $color-accent 15%, transparent);
         }
 
         &:disabled {
@@ -901,7 +901,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
         background: $color-surface-3;
         border: 1px solid $color-border;
-        border-radius: 0.3125rem;
+        border-radius: $radius-md;
 
         button {
           display: flex;
@@ -918,8 +918,8 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
           cursor: pointer;
           transition:
-            background 0.12s ease,
-            color 0.12s ease;
+            background $motion-sm $motion-ease-in-out,
+            color $motion-sm $motion-ease-in-out;
 
           & + button {
             border-top: 1px solid $color-border;
@@ -954,26 +954,26 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
       .ram-unit {
         color: $color-text-muted;
-        font-size: 0.6875rem;
+        font-size: $font-2xs;
         font-weight: 500;
       }
     }
 
     .ram-slider-container {
       position: relative;
-      padding-bottom: 1.5rem;
+      padding-bottom: $space-xl;
 
       .ram-slider {
         display: block;
         width: 100%;
         height: 0.25rem;
-        margin: 0.5rem 0;
+        margin: $space-sm 0;
         padding: 0;
 
         appearance: none;
         background: $color-border;
         border: none;
-        border-radius: 0.125rem;
+        border-radius: $radius-sm;
         outline: none;
 
         cursor: pointer;
@@ -999,7 +999,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
           box-shadow: 0 0 0 1px $color-accent;
 
           cursor: grab;
-          transition: transform 0.15s ease;
+          transition: transform $motion-sm $motion-ease-in-out;
 
           &:hover {
             transform: scale(1.12);
@@ -1021,7 +1021,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
           box-shadow: 0 0 0 1px $color-accent;
 
           cursor: grab;
-          transition: transform 0.15s ease;
+          transition: transform $motion-sm $motion-ease-in-out;
         }
       }
 
@@ -1039,7 +1039,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
 
           &::before {
             position: absolute;
-            top: -1.5rem;
+            top: calc(-1 * $space-xl);
             left: 50%;
             width: 1px;
             height: 0.375rem;
@@ -1053,7 +1053,7 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
             display: block;
 
             color: $color-text-muted;
-            font-size: 0.5625rem;
+            font-size: $font-2xs;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
           }
@@ -1070,33 +1070,33 @@ function handleMaxInputKeydown(event: KeyboardEvent) {
     }
 
     .ram-joke {
-      margin: 0.25rem 0;
+      margin: $space-xs 0;
 
       color: $color-accent;
-      font-size: 0.75rem;
+      font-size: $font-xs;
       font-style: italic;
     }
 
     .setting-description {
-      margin: 0.125rem 0 0;
+      margin: $space-2xs 0 0;
 
       color: $color-text-muted;
-      font-size: 0.6875rem;
-      line-height: 1.45;
+      font-size: $font-2xs;
+      line-height: $font-line-normal;
     }
   }
 
   .saving-indicator {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
 
-    margin-top: 0.5rem;
-    padding-top: 0.625rem;
+    margin-top: $space-sm;
+    padding-top: $space-sm;
     border-top: 1px solid $color-border;
 
     color: $color-text-muted;
-    font-size: 0.6875rem;
+    font-size: $font-2xs;
 
     .saving-spinner {
       width: 0.75rem;

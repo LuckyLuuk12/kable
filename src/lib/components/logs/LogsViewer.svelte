@@ -503,7 +503,7 @@ onDestroy(() => {
 
     &.copy-notification-active {
       .log-entry {
-        background: color-mix(in srgb, $color-accent, 10%, transparent);
+        background: color-mix(in srgb, $color-accent 10%, transparent);
       }
     }
   }
@@ -514,23 +514,23 @@ onDestroy(() => {
     align-items: center;
     justify-content: center;
     height: 100%;
-    padding: 2rem;
+    padding: $space-2xl;
     text-align: center;
     color: $color-placeholder;
 
     .empty-icon {
-      margin-bottom: 1rem;
+      margin-bottom: $space-lg;
       opacity: 0.5;
     }
 
     h3 {
-      margin: 0 0 0.5rem;
-      font-size: 1.25rem;
+      margin: 0 0 $space-sm;
+      font-size: $font-xl;
     }
 
     p {
       margin: 0;
-      font-size: 0.9rem;
+      font-size: $font-sm;
     }
   }
 
@@ -541,7 +541,7 @@ onDestroy(() => {
 
   .log-entries {
     position: absolute;
-    top: 4px;
+    top: $space-xs;
     left: 0;
     right: 0;
     width: 100%;
@@ -555,9 +555,9 @@ onDestroy(() => {
     box-sizing: border-box;
     display: flex;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: $space-sm;
     min-height: 28px;
-    padding: 0.25rem 0.5rem;
+    padding: $space-xs $space-sm;
     border-radius: $radius-md;
 
     &:hover {
@@ -592,9 +592,9 @@ onDestroy(() => {
     .log-timestamp {
       flex-shrink: 0;
       min-width: 3rem;
-      padding-top: 0.15rem;
+      padding-top: $space-2xs;
       color: $color-placeholder;
-      font-size: 0.75rem;
+      font-size: $font-xs;
     }
 
     .log-level {
@@ -602,11 +602,11 @@ onDestroy(() => {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.25rem;
+      gap: $space-xs;
       min-width: 5.5rem;
       max-width: 5.5rem;
       margin-top: 0.05rem;
-      font-size: 0.75rem;
+      font-size: $font-xs;
       font-weight: 1000;
       border-radius: $radius-sm;
     }
@@ -614,15 +614,15 @@ onDestroy(() => {
     .log-message {
       flex: 1;
       min-width: 0;
-      font-size: 0.9rem;
-      line-height: 1.3;
+      font-size: $font-sm;
+      line-height: $font-line-tight;
       user-select: text;
       word-break: break-all;
 
       .log-message-content {
         margin: 0;
         padding: 0;
-        font-family: "JetBrains Mono", "Fira Code", "Consolas", "Monaco", monospace;
+        font-family: $font-mono;
         font-size: inherit;
         line-height: inherit;
         color: inherit;
@@ -637,25 +637,25 @@ onDestroy(() => {
 .overlay-copy-notification {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: $layout-z-content;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.28);
+  background: $color-overlay;
   backdrop-filter: blur(6px);
 }
 
 .overlay-copy-content {
   display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
+  gap: $space-md;
+  padding: $space-lg $space-lg;
   background: $color-surface-2;
   color: $color-text;
   border: 1px solid $color-border;
   border-radius: calc($radius-md * 0.7);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: $shadows-5;
   font-weight: 800;
 }
 
@@ -663,17 +663,17 @@ onDestroy(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem;
+  padding: $space-sm;
   background: $color-surface-2;
   border-radius: $radius-sm;
   color: $color-placeholder;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 
   .status-left,
   .status-right {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: $space-lg;
   }
 
   .status-text {
@@ -683,35 +683,35 @@ onDestroy(() => {
   .auto-scroll-indicator {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    color: var(--green);
+    gap: $space-xs;
+    color: $color-success;
     font-weight: 500;
   }
 }
 
 .badge {
   &.danger {
-    background: color-mix(in srgb, $color-error, 10%, transparent);
+    background: color-mix(in srgb, $color-error 10%, transparent);
     color: $color-error;
-    border: 1px solid color-mix(in srgb, $color-error, 20%, transparent);
+    border: 1px solid color-mix(in srgb, $color-error 20%, transparent);
   }
 
   &.warning {
-    background: color-mix(in srgb, $color-warning, 10%, transparent);
+    background: color-mix(in srgb, $color-warning 10%, transparent);
     color: $color-warning;
-    border: 1px solid color-mix(in srgb, $color-warning, 20%, transparent);
+    border: 1px solid color-mix(in srgb, $color-warning 20%, transparent);
   }
 
   &.info {
-    background: color-mix(in srgb, $color-info, 10%, transparent);
+    background: color-mix(in srgb, $color-info 10%, transparent);
     color: $color-info;
-    border: 1px solid color-mix(in srgb, $color-info, 20%, transparent);
+    border: 1px solid color-mix(in srgb, $color-info 20%, transparent);
   }
 
   &.muted {
-    background: color-mix(in srgb, $color-text-muted, 10%, transparent);
+    background: color-mix(in srgb, $color-text-muted 10%, transparent);
     color: $color-text-muted;
-    border: 1px solid color-mix(in srgb, $color-text-muted, 20%, transparent);
+    border: 1px solid color-mix(in srgb, $color-text-muted 20%, transparent);
   }
 }
 </style>

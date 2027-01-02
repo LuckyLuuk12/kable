@@ -214,6 +214,19 @@ pub struct KableProfileMetadata {
     pub times_launched: u32,
 }
 
+/// What is kept of a profile after it was removed
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
+pub struct RemovedProfileStatistics {
+    pub id: String,
+    pub name: String,
+    pub loader: LoaderKind,
+    pub last_used: String,
+    /// Exported to TypeScript as a plain `number`, like that of a profile
+    #[specta(type = u32)]
+    pub total_time_played_ms: u64,
+    pub times_launched: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type)]
 pub struct KableProfileSettings {
     /// if specified the profile will always be launched using the account, the string represents the local_id which is also used in KableAccountsJson.accounts

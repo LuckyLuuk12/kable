@@ -729,7 +729,7 @@ $effect(() => {
   padding-bottom: $space-md;
 
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .result-range {
@@ -754,7 +754,7 @@ $effect(() => {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 500;
   text-align: center;
 
@@ -796,7 +796,7 @@ $effect(() => {
   flex: 1;
   min-width: 0;
 
-  gap: 2px;
+  gap: $space-2xs;
 
   overflow: hidden;
 }
@@ -816,7 +816,7 @@ $effect(() => {
   color: $color-text-muted;
 
   font: inherit;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 
   cursor: pointer;
 
@@ -896,7 +896,7 @@ $effect(() => {
 
   padding-bottom: $space-md;
 
-  transition: opacity 120ms ease;
+  transition: opacity $motion-sm $motion-ease-in-out;
 
   &.loading {
     opacity: 0.6;
@@ -912,7 +912,7 @@ $effect(() => {
   min-height: 240px;
 
   color: $color-text-muted;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 }
 
 .error {
@@ -924,13 +924,13 @@ $effect(() => {
 
   padding: $space-md;
 
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  border: 1px solid color-mix(in srgb, $color-error 35%, transparent);
   border-radius: $radius-md;
 
-  background: rgba(239, 68, 68, 0.08);
+  background: color-mix(in srgb, $color-error 8%, transparent);
   color: $color-error;
 
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .error button {
@@ -943,7 +943,7 @@ $effect(() => {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 
   cursor: pointer;
 

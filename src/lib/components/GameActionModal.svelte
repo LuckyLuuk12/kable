@@ -41,23 +41,23 @@ let { title, message, choices }: { title: string; message: string; choices: Game
 .game-action-modal {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: $space-lg;
   box-sizing: border-box;
-  width: min(92vw, 30rem);
-  padding: 1.25rem;
+  width: min(92vw, $layout-container-3);
+  padding: $space-lg;
 
   color: $color-text;
   background: $color-surface-1;
   border-radius: $radius-md;
-  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.3);
+  box-shadow: $shadows-5;
 
   .modal-header {
-    padding-bottom: 0.9rem;
+    padding-bottom: $space-lg;
     border-bottom: 1px solid color-mix(in srgb, $color-text-muted 22%, transparent);
 
     h2 {
       margin: 0;
-      font-size: 1.2rem;
+      font-size: $font-xl;
       font-weight: 650;
     }
   }
@@ -65,18 +65,18 @@ let { title, message, choices }: { title: string; message: string; choices: Game
   .message {
     margin: 0;
     color: $color-text-muted;
-    line-height: 1.45;
+    line-height: $font-line-normal;
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 
   .btn {
-    padding: 0.55rem 1rem;
+    padding: $space-sm $space-lg;
     border: 1px solid color-mix(in srgb, $color-text-muted 30%, transparent);
     border-radius: $radius-md;
     background: color-mix(in srgb, $color-text-muted 10%, transparent);
@@ -84,9 +84,9 @@ let { title, message, choices }: { title: string; message: string; choices: Game
     font: inherit;
     cursor: pointer;
     transition:
-      background 120ms ease,
-      border-color 120ms ease,
-      transform 120ms ease;
+      background $motion-sm $motion-ease-in-out,
+      border-color $motion-sm $motion-ease-in-out,
+      transform $motion-sm $motion-ease-in-out;
 
     &:hover {
       background: color-mix(in srgb, $color-text-muted 18%, transparent);

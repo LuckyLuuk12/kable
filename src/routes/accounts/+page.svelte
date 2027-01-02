@@ -10,6 +10,8 @@ let stats = $derived(app.profilesService.getStatistics());
 let worldStats: any = null; // TODO: Replace with proper type once we rework the maps service
 
 onMount(async () => {
+  void app.profilesService.refreshRemovedStatistics();
+
   try {
     // worldStats = await app.mapsService.getStatistics();
   } catch (err) {
@@ -199,12 +201,12 @@ function formatSize(sizeMB: number): string {
             <div class="stat-content">
               <h4>Most Played</h4>
 
-              <p class="stat-value" title={formatPlaytimeLong(stats.profiles.mostPlayedProfile.metadata.total_time_played_ms)}>
-                {stats.profiles.mostPlayedProfile.metadata.name || stats.profiles.mostPlayedProfile.version.id}
+              <p class="stat-value" title={formatPlaytimeLong(stats.profiles.mostPlayedProfile.playtimeMs)}>
+                {stats.profiles.mostPlayedProfile.name}
               </p>
 
               <p class="stat-subtext">
-                {formatPlaytime(stats.profiles.mostPlayedProfile.metadata.total_time_played_ms)}
+                {formatPlaytime(stats.profiles.mostPlayedProfile.playtimeMs)}{stats.profiles.mostPlayedProfile.isRemoved ? " (removed)" : ""}
               </p>
             </div>
           </div>
@@ -351,12 +353,12 @@ function formatSize(sizeMB: number): string {
   width: 100%;
   max-width: 1500px;
   margin: 0 auto;
-  padding: 2.5rem 2.5rem 5rem;
+  padding: $space-2xl $space-2xl $space-4xl;
   box-sizing: border-box;
 }
 
 .page-header {
-  margin-bottom: 2.5rem;
+  margin-bottom: $space-2xl;
 }
 
 .page-header-content {
@@ -365,37 +367,37 @@ function formatSize(sizeMB: number): string {
 
 .page-eyebrow {
   display: block;
-  margin-bottom: 0.5rem;
+  margin-bottom: $space-sm;
 
   color: $color-accent;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: $font-tracking-wider;
   text-transform: uppercase;
 }
 
 .page-header h1 {
-  margin: 0 0 0.6rem;
+  margin: 0 0 $space-sm;
 
-  color: var(--text);
-  font-size: clamp(2rem, 3vw, 2.75rem);
+  color: $color-text;
+  font-size: clamp($font-3xl, 3vw, $font-3xl);
   font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
+  letter-spacing: $font-tracking-tight;
+  line-height: $font-line-tight;
 }
 
 .page-header p {
   margin: 0;
 
-  color: var(--placeholder);
-  font-size: 1rem;
-  line-height: 1.5;
+  color: $color-text-muted;
+  font-size: $font-md;
+  line-height: $font-line-normal;
 }
 
 .profile-content {
   display: flex;
   flex-direction: column;
-  gap: 2.5rem;
+  gap: $space-2xl;
 }
 
 /* Account */
@@ -406,23 +408,21 @@ function formatSize(sizeMB: number): string {
 }
 
 .account-section {
-  padding: 1.5rem;
+  padding: $space-xl;
 
   background: $color-surface-1;
   border: 1px solid $color-border;
   border-radius: $radius-lg;
 
-  box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: $shadows-4;
 }
 
 .section-heading {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: $space-md;
 
-  margin-bottom: 1.5rem;
+  margin-bottom: $space-xl;
 }
 
 .section-heading-icon {
@@ -441,20 +441,20 @@ function formatSize(sizeMB: number): string {
 }
 
 .section-heading h2 {
-  margin: 0 0 0.2rem;
+  margin: 0 0 $space-xs;
 
-  color: var(--text);
-  font-size: 1.15rem;
+  color: $color-text;
+  font-size: $font-lg;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: $font-tracking-tight;
 }
 
 .section-heading p {
   margin: 0;
 
-  color: var(--placeholder);
-  font-size: 0.8rem;
-  line-height: 1.4;
+  color: $color-text-muted;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 }
 
 .account-container {
@@ -468,7 +468,7 @@ function formatSize(sizeMB: number): string {
 /* Statistics */
 
 .stats-section {
-  padding: 1.5rem;
+  padding: $space-xl;
 
   background: $color-surface-2;
   border: 1px solid $color-border;
@@ -476,8 +476,8 @@ function formatSize(sizeMB: number): string {
 }
 
 .stats-section .section-heading {
-  padding-bottom: 1.25rem;
-  margin-bottom: 1.25rem;
+  padding-bottom: $space-lg;
+  margin-bottom: $space-lg;
 
   border-bottom: 1px solid $color-border;
 }
@@ -485,7 +485,7 @@ function formatSize(sizeMB: number): string {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .stat-card {
@@ -493,11 +493,11 @@ function formatSize(sizeMB: number): string {
 
   display: flex;
   align-items: center;
-  gap: 0.9rem;
+  gap: $space-lg;
 
   min-width: 0;
   min-height: 82px;
-  padding: 1rem;
+  padding: $space-lg;
 
   background: color-mix(in srgb, $color-surface-2 72%, $color-surface-3);
 
@@ -507,10 +507,10 @@ function formatSize(sizeMB: number): string {
   overflow: hidden;
 
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    transform 0.15s ease,
-    box-shadow 0.15s ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out;
 
   &::after {
     content: "";
@@ -523,15 +523,15 @@ function formatSize(sizeMB: number): string {
     background: linear-gradient(135deg, color-mix(in srgb, $color-accent 4%, transparent), transparent 50%);
 
     opacity: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity $motion-sm $motion-ease-in-out;
   }
 
   &:hover {
-    background: color-mix(in srgb, $color-accent 3%, var(--container));
+    background: color-mix(in srgb, $color-accent 3%, $color-surface-2);
 
     border-color: color-mix(in srgb, $color-accent 25%, $color-border);
 
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+    box-shadow: $shadows-2;
     transform: translateY(-1px);
 
     &::after {
@@ -575,13 +575,13 @@ function formatSize(sizeMB: number): string {
 }
 
 .stat-content h4 {
-  margin: 0 0 0.2rem;
+  margin: 0 0 $space-xs;
 
   color: $color-text-muted;
-  font-size: 0.68rem;
+  font-size: $font-2xs;
   font-weight: 650;
-  letter-spacing: 0.045em;
-  line-height: 1.2;
+  letter-spacing: $font-tracking-wide;
+  line-height: $font-line-tight;
   text-transform: uppercase;
 }
 
@@ -589,9 +589,9 @@ function formatSize(sizeMB: number): string {
   margin: 0;
 
   color: $color-text;
-  font-size: 1.1rem;
+  font-size: $font-lg;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: $font-line-tight;
 
   white-space: nowrap;
   overflow: hidden;
@@ -599,11 +599,11 @@ function formatSize(sizeMB: number): string {
 }
 
 .stat-subtext {
-  margin: 0.15rem 0 0;
+  margin: $space-2xs 0 0;
 
   color: $color-text-muted;
-  font-size: 0.7rem;
-  line-height: 1.2;
+  font-size: $font-2xs;
+  line-height: $font-line-tight;
 }
 
 /* Error */
@@ -611,24 +611,24 @@ function formatSize(sizeMB: number): string {
 .error-message {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: $space-sm;
 
-  margin-bottom: 1.5rem;
-  padding: 0.8rem 1rem;
+  margin-bottom: $space-xl;
+  padding: $space-md $space-lg;
 
   color: $color-error;
   background: color-mix(in srgb, $color-error 8%, transparent);
   border: 1px solid color-mix(in srgb, $color-error 30%, transparent);
   border-radius: $radius-md;
 
-  font-size: 0.85rem;
+  font-size: $font-sm;
 }
 
 /* Responsive */
 
 @media (max-width: 900px) {
   .profile-page {
-    padding: 2rem 1.5rem 4rem;
+    padding: $space-2xl $space-xl $space-4xl;
   }
 
   .stats-grid {
@@ -638,16 +638,16 @@ function formatSize(sizeMB: number): string {
 
 @media (max-width: 600px) {
   .profile-page {
-    padding: 1.5rem 1rem 3rem;
+    padding: $space-xl $space-lg $space-3xl;
   }
 
   .page-header {
-    margin-bottom: 2rem;
+    margin-bottom: $space-2xl;
   }
 
   .account-section,
   .stats-section {
-    padding: 1rem;
+    padding: $space-lg;
   }
 
   .section-heading {

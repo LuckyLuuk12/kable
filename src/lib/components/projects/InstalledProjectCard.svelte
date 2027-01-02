@@ -203,9 +203,9 @@ function handleKeydown(event: KeyboardEvent): void {
   cursor: pointer;
 
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    opacity 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    opacity $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-2;
@@ -282,7 +282,7 @@ function handleKeydown(event: KeyboardEvent): void {
   place-items: center;
 
   color: $color-text-muted;
-  font-size: 1.1rem;
+  font-size: $font-lg;
   font-weight: 600;
 }
 
@@ -303,9 +303,9 @@ function handleKeydown(event: KeyboardEvent): void {
     overflow: hidden;
 
     color: $color-text;
-    font-size: 0.95rem;
+    font-size: $font-md;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: $font-line-tight;
 
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -318,13 +318,13 @@ function handleKeydown(event: KeyboardEvent): void {
   align-items: flex-start;
   gap: 1px;
 
-  margin-top: 3px;
+  margin-top: $space-2xs;
 
   overflow: hidden;
 
   color: $color-text-muted;
-  font-size: 0.72rem;
-  line-height: 1.4;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 
   span {
     min-width: 0;
@@ -363,9 +363,9 @@ function handleKeydown(event: KeyboardEvent): void {
   cursor: pointer;
 
   transition:
-    background-color 100ms ease,
-    border-color 100ms ease,
-    color 100ms ease;
+    background-color $motion-xs $motion-ease-in-out,
+    border-color $motion-xs $motion-ease-in-out,
+    color $motion-xs $motion-ease-in-out;
 
   :global(svg) {
     width: 12px;
@@ -403,8 +403,8 @@ function handleKeydown(event: KeyboardEvent): void {
 
   &.danger {
     &:hover:not(:disabled) {
-      background: rgba(239, 68, 68, 0.08);
-      border-color: rgba(239, 68, 68, 0.2);
+      background: color-mix(in srgb, $color-error 8%, transparent);
+      border-color: color-mix(in srgb, $color-error 20%, transparent);
       color: $color-error;
     }
   }

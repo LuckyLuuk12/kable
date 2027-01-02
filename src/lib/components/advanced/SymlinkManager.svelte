@@ -303,12 +303,12 @@ function getToggleTitle(symlink: Symlink): string {
   p {
     margin: 0;
     color: $color-text-muted;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 
   .hint {
     margin-top: $space-xs;
-    font-size: 0.75rem;
+    font-size: $font-xs;
   }
 }
 
@@ -321,7 +321,7 @@ function getToggleTitle(symlink: Symlink): string {
 
   h1 {
     margin: 0;
-    font-size: 1.25rem;
+    font-size: $font-xl;
     font-weight: 600;
   }
 }
@@ -331,7 +331,7 @@ function getToggleTitle(symlink: Symlink): string {
   align-items: center;
   gap: $space-xs;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 500;
 }
 
@@ -359,9 +359,9 @@ function getToggleTitle(symlink: Symlink): string {
   font: inherit;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:focus-visible {
     outline: 2px solid $color-focus;
@@ -377,8 +377,8 @@ function getToggleTitle(symlink: Symlink): string {
 .primary-btn {
   padding: $space-sm $space-md;
   background: $color-accent;
-  color: white;
-  font-size: 0.85rem;
+  color: $color-text;
+  font-size: $font-sm;
   font-weight: 600;
 
   &:hover:not(:disabled) {
@@ -416,7 +416,7 @@ function getToggleTitle(symlink: Symlink): string {
   border-radius: $radius-md;
   background: color-mix(in srgb, $color-error, transparent 92%);
   color: $color-error;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   overflow-wrap: anywhere;
 }
 
@@ -441,7 +441,7 @@ function getToggleTitle(symlink: Symlink): string {
 
   h2 {
     color: $color-text;
-    font-size: 1rem;
+    font-size: $font-md;
   }
 
   .primary-btn {
@@ -459,7 +459,7 @@ function getToggleTitle(symlink: Symlink): string {
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.82rem;
+    font-size: $font-sm;
   }
 
   th {
@@ -467,7 +467,7 @@ function getToggleTitle(symlink: Symlink): string {
     border-bottom: 1px solid $color-border;
     background: $color-surface-2;
     color: $color-text-muted;
-    font-size: 0.7rem;
+    font-size: $font-2xs;
     font-weight: 600;
     text-align: left;
     text-transform: uppercase;
@@ -495,8 +495,8 @@ function getToggleTitle(symlink: Symlink): string {
 
 .path-cell {
   min-width: 180px;
-  max-width: 360px;
-  font-family: monospace;
+  max-width: $layout-container-2;
+  font-family: $font-mono;
 }
 
 .path-btn {
@@ -533,9 +533,9 @@ function getToggleTitle(symlink: Symlink): string {
 .action-status {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: $space-2xs $space-sm;
   border-radius: $radius-sm;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -575,7 +575,7 @@ function getToggleTitle(symlink: Symlink): string {
   position: fixed;
   right: $space-xl;
   bottom: $space-xl;
-  z-index: 1001;
+  z-index: calc($layout-z-modal + 1);
   display: flex;
   align-items: center;
   gap: $space-sm;
@@ -584,7 +584,7 @@ function getToggleTitle(symlink: Symlink): string {
   border-radius: $radius-md;
   background: $color-surface-2;
   color: $color-success;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  box-shadow: $shadows-3;
 }
 
 @media (max-width: 900px) {

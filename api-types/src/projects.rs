@@ -153,6 +153,12 @@ pub struct Project {
     /// The ID of the project
     #[serde(rename = "project_id")]
     pub project_id: String,
+    /// The Minecraft versions that any version of the project supports
+    #[serde(default)]
+    pub game_versions: Vec<String>,
+    /// The mod loaders that any version of the project supports. Search results also have other categories in here
+    #[serde(default)]
+    pub loaders: Vec<String>,
     /// The username of the project's author
     #[serde(rename = "author")]
     pub author: String,

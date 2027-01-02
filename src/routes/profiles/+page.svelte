@@ -100,67 +100,67 @@ async function refreshVersionManifests() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: $space-lg;
   flex-wrap: wrap;
   .new-profiles-btn {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 1.1rem;
-    padding: 0.75rem 1.5rem;
+    gap: $space-sm;
+    font-size: $font-lg;
+    padding: $space-md $space-xl;
     background: none;
     color: $color-accent;
-    border-radius: var(--border-radius);
+    border-radius: $radius-md;
     box-shadow: none;
     border: 1.5px solid $color-accent;
     font-weight: 600;
     transition:
-      color 0.13s,
-      background 0.13s,
-      border 0.13s;
+      color $motion-sm,
+      background $motion-sm,
+      border $motion-sm;
     &:hover,
     &:focus {
-      background: color-mix(in srgb, $color-accent, 10%, transparent);
-      color: var(--primary-900);
-      border-color: var(--primary-700);
+      background: color-mix(in srgb, $color-accent 10%, transparent);
+      color: $color-accent;
+      border-color: $color-accent;
     }
   }
   .left-controls {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: $space-lg;
     flex-wrap: wrap;
   }
   .view-controls {
     display: flex;
-    gap: 0.5rem;
+    gap: $space-sm;
     margin-left: auto;
     button {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.4rem;
-      padding: 0.6rem 0.9rem;
-      font-size: 1rem;
-      border-radius: var(--border-radius);
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--dark-500);
+      gap: $space-sm;
+      padding: $space-sm $space-lg;
+      font-size: $font-md;
+      border-radius: $radius-md;
+      background: $color-surface-1;
+      color: $color-text;
+      border: 1px solid $color-border;
       transition:
-        background 0.13s,
-        color 0.13s,
-        border-color 0.13s;
+        background $motion-sm,
+        color $motion-sm,
+        border-color $motion-sm;
 
       &:hover {
-        background: color-mix(in srgb, $color-accent, 10%, transparent);
-        color: var(--primary-900);
-        border-color: var(--primary-800);
+        background: color-mix(in srgb, $color-accent 10%, transparent);
+        color: $color-accent;
+        border-color: $color-accent;
       }
 
       &.is-active {
-        background: color-mix(in srgb, $color-accent, 10%, transparent);
-        color: var(--primary-900);
-        border-color: var(--primary-800);
+        background: color-mix(in srgb, $color-accent 10%, transparent);
+        color: $color-accent;
+        border-color: $color-accent;
       }
 
       &:focus {

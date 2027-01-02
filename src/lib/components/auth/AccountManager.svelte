@@ -1,22 +1,27 @@
 <script lang="ts">
-import { AuthenticationFlow, Icon, PlayerHead, app, error } from "#lib";
+import { type AccountRefresh, Icon, Image, PlayerHead, SignInModal, app, error } from "#lib";
 
 let now = $state(Date.now());
 let accountSwitcherOpen = $state(false);
-let showAuthFlow = $state(false);
+let refreshResult = $state<AccountRefresh | null>(null);
 
 const authService = app.authService;
 
 let currentAccount = $derived(authService.activeAccount);
 let accounts = $derived(authService.accounts);
 
-let accountStatus = $derived(authService.getAccountStatus(currentAccount));
+let accountStatus = $derived(authService.getAccountStatus(currentAccount, now));
 let accountDisplayName = $derived(authService.getAccountDisplayName(currentAccount));
 let accountAvatarTitle = $derived(authService.getAccountAvatarTitle(currentAccount));
 let accountUuid = $derived(authService.getAccountUuid(currentAccount));
 let tokenExpiryDisplay = $derived(authService.formatTokenExpiry(currentAccount, now));
 
-let isLoading = $derived(authService.loading || authService.authenticating);
+let isLoading = $derived(authService.loading || authService.authenticating || authService.refreshing);
+
+// The result only says something about the account that was refreshed
+let shownResult = $derived(refreshResult?.account.local_id === currentAccount?.local_id ? refreshResult : null);
+
+const SERVER_STATES = { online: "Online", failing: "Having problems", unreachable: "Unreachable" };
 
 $effect(() => {
   const interval = setInterval(() => {
@@ -27,7 +32,7 @@ $effect(() => {
 });
 
 function getAccountStatusLabel(account: typeof currentAccount) {
-  const status = authService.getAccountStatus(account);
+  const status = authService.getAccountStatus(account, now);
 
   switch (status) {
     case "online":
@@ -40,7 +45,7 @@ function getAccountStatusLabel(account: typeof currentAccount) {
 }
 
 function getAccountStatusClass(account: typeof currentAccount) {
-  return authService.getAccountStatus(account);
+  return authService.getAccountStatus(account, now);
 }
 
 async function selectAccount(account: NonNullable<typeof currentAccount>) {
@@ -57,13 +62,24 @@ async function selectAccount(account: NonNullable<typeof currentAccount>) {
   }
 }
 
-function openAddAccount() {
-  accountSwitcherOpen = false;
-  showAuthFlow = true;
+async function refreshCurrentAccount() {
+  if (!currentAccount || isLoading) return;
+
+  refreshResult = null;
+
+  try {
+    refreshResult = await authService.refreshAccount(currentAccount);
+  } catch (err) {
+    error("Failed to refresh account:", err);
+  }
 }
 
-function closeAuthFlow() {
-  showAuthFlow = false;
+function signIn(username?: string) {
+  accountSwitcherOpen = false;
+  refreshResult = null;
+
+  // Clicking back into Kable from the browser shouldn't cancel it.
+  void app.show(SignInModal, { username }, { isPersistent: true });
 }
 
 async function removeCurrentAccount() {
@@ -114,7 +130,7 @@ async function removeCurrentAccount() {
             {#if accountStatus === "online"}
               {tokenExpiryDisplay}
             {:else if accountStatus === "expired"}
-              Your authentication token has expired.
+              Your session has expired. Refresh it, or sign in again.
             {:else}
               This account is currently offline.
             {/if}
@@ -180,7 +196,7 @@ async function removeCurrentAccount() {
 
                 <div class="menu-divider"></div>
 
-                <button class="add-account-button" onclick={openAddAccount}>
+                <button class="add-account-button" onclick={() => signIn()}>
                   <span class="add-icon">
                     <Icon name="plus" size="sm" />
                   </span>
@@ -193,6 +209,20 @@ async function removeCurrentAccount() {
               </div>
             {/if}
           </div>
+
+          {#if accountStatus === "expired"}
+            <button class="switcher-button sign-in" onclick={() => signIn(accountDisplayName)} disabled={isLoading}>
+              <Icon name="user" size="sm" />
+              <span>Sign in again</span>
+            </button>
+          {/if}
+
+          <button class="switcher-button" onclick={refreshCurrentAccount} disabled={isLoading} title="Refresh your session and check the Microsoft and Mojang servers">
+            <span class="refresh-icon" class:spinning={authService.refreshing}>
+              <Icon name="refresh" size="sm" />
+            </span>
+            <span>{authService.refreshing ? "Refreshing..." : "Refresh"}</span>
+          </button>
 
           <button class="remove-button" onclick={removeCurrentAccount} disabled={isLoading} title="Remove account" aria-label="Remove account">
             <Icon name="trash" size="sm" />
@@ -221,20 +251,37 @@ async function removeCurrentAccount() {
         </div>
       </div>
 
-      {#if showAuthFlow}
-        <div class="auth-section">
-          <div class="auth-header">
-            <div>
-              <h4>Add Microsoft account</h4>
-              <p>Sign in with another Microsoft account to add it to Kable.</p>
-            </div>
+      {#if shownResult}
+        <div class="refresh-result" class:failed={shownResult.problem} role="status">
+          <div class="result-header">
+            <Icon name={shownResult.problem ? "warning" : "success"} size="sm" />
 
-            <button class="close-button" onclick={closeAuthFlow} aria-label="Close authentication">
+            <p>{shownResult.problem ? authService.getProblemMessage(shownResult.problem) : "Your account was refreshed."}</p>
+
+            {#if shownResult.problem === "sign_in_again"}
+              <button class="switcher-button" onclick={() => signIn(accountDisplayName)}>Sign in again</button>
+            {/if}
+
+            <button class="close-button" onclick={() => (refreshResult = null)} aria-label="Close refresh result">
               <Icon name="x" size="sm" />
             </button>
           </div>
 
-          <AuthenticationFlow />
+          <ul class="server-list">
+            {#each shownResult.servers as server (server.host)}
+              <li class={server.state} title={server.host}>
+                <span>{server.name}</span>
+                <span class="server-state">{SERVER_STATES[server.state]}</span>
+              </li>
+            {/each}
+          </ul>
+
+          {#if shownResult.details}
+            <details>
+              <summary>Technical details</summary>
+              <code>{shownResult.details}</code>
+            </details>
+          {/if}
         </div>
       {/if}
     </div>
@@ -249,9 +296,10 @@ async function removeCurrentAccount() {
         <p>Sign in with your Microsoft account to launch Minecraft and manage your profiles.</p>
       </div>
 
-      <div class="empty-auth">
-        <AuthenticationFlow />
-      </div>
+      <button class="microsoft-button" onclick={() => signIn()} disabled={isLoading}>
+        <Image key="microsoft-logo" alt="" width="20px" height="20px" />
+        <span>Sign in with Microsoft</span>
+      </button>
     </div>
   {/if}
 </div>
@@ -270,7 +318,7 @@ async function removeCurrentAccount() {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1.25rem;
+  gap: $space-lg;
 }
 
 .account-avatar {
@@ -324,7 +372,7 @@ async function removeCurrentAccount() {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: $space-sm;
 
   h3 {
     min-width: 0;
@@ -332,9 +380,9 @@ async function removeCurrentAccount() {
     margin: 0;
 
     color: $color-text;
-    font-size: 1.25rem;
+    font-size: $font-xl;
     font-weight: 650;
-    line-height: 1.25;
+    line-height: $font-line-tight;
 
     overflow: hidden;
     text-overflow: ellipsis;
@@ -344,16 +392,16 @@ async function removeCurrentAccount() {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: $space-xs;
 
-  padding: 0.2rem 0.5rem;
+  padding: $space-xs $space-sm;
 
   border: 1px solid;
-  border-radius: 999px;
+  border-radius: $radius-round;
 
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: $font-line-tight;
 
   &::before {
     content: "";
@@ -385,24 +433,24 @@ async function removeCurrentAccount() {
 }
 
 .account-description {
-  margin: 0.35rem 0 0;
+  margin: $space-xs 0 0;
 
   color: $color-text-muted;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 }
 
 .account-uuid {
   display: block;
 
-  max-width: min(100%, 360px);
+  max-width: min(100%, $layout-container-2);
 
-  margin-top: 0.5rem;
+  margin-top: $space-sm;
 
   color: $color-text-muted;
 
-  font-family: "Monaco", "Menlo", "Ubuntu Mono", monospace;
-  font-size: 0.65rem;
+  font-family: $font-mono;
+  font-size: $font-2xs;
 
   white-space: nowrap;
   overflow: hidden;
@@ -413,7 +461,7 @@ async function removeCurrentAccount() {
 .account-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 .account-switcher {
@@ -423,10 +471,10 @@ async function removeCurrentAccount() {
 .switcher-button {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: $space-sm;
 
   height: 2.35rem;
-  padding: 0 0.75rem;
+  padding: 0 $space-md;
 
   color: $color-text-muted;
   background: $color-surface-2;
@@ -434,17 +482,22 @@ async function removeCurrentAccount() {
   border: 1px solid $color-border;
   border-radius: $radius-md;
 
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 500;
 
   cursor: pointer;
 
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease,
-    background 0.15s ease;
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    background $motion-sm $motion-ease-in-out;
 
-  &:hover,
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  &:hover:not(:disabled),
   &.open {
     color: $color-text;
     border-color: color-mix(in srgb, $color-accent 35%, $color-border);
@@ -452,7 +505,7 @@ async function removeCurrentAccount() {
   }
 
   > :last-child {
-    transition: transform 0.15s ease;
+    transition: transform $motion-sm $motion-ease-in-out;
   }
 
   &.open > :last-child {
@@ -480,9 +533,9 @@ async function removeCurrentAccount() {
   cursor: pointer;
 
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease,
-    background 0.15s ease;
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    background $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     color: $color-error;
@@ -499,58 +552,56 @@ async function removeCurrentAccount() {
 .switcher-menu {
   position: absolute;
 
-  top: calc(100% + 0.5rem);
+  top: calc(100% + $space-sm);
   right: 0;
 
-  z-index: 20;
+  z-index: $layout-z-dropdown;
 
-  width: 280px;
+  width: $layout-container-1;
 
-  padding: 0.4rem;
+  padding: $space-sm;
 
   background: $color-surface-3;
 
   border: 1px solid $color-border;
   border-radius: $radius-md;
 
-  box-shadow:
-    0 12px 30px rgba(0, 0, 0, 0.22),
-    0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: $shadows-4;
 }
 
 .switcher-heading {
-  padding: 0.5rem 0.6rem;
+  padding: $space-sm $space-sm;
 
   color: $color-text-muted;
 
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: $font-tracking-wide;
   text-transform: uppercase;
 }
 
 .account-option {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: $space-md;
 
   width: 100%;
   min-height: 52px;
 
-  padding: 0.45rem 0.55rem;
+  padding: $space-sm $space-sm;
 
   color: $color-text;
   background: transparent;
 
   border: 1px solid transparent;
-  border-radius: calc($radius-md - 2px);
+  border-radius: calc($radius-md - $radius-sm);
 
   cursor: pointer;
   text-align: left;
 
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-2;
@@ -608,13 +659,13 @@ async function removeCurrentAccount() {
 
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: $space-2xs;
 }
 
 .option-name {
   color: $color-text;
 
-  font-size: 0.8rem;
+  font-size: $font-xs;
   font-weight: 500;
 
   white-space: nowrap;
@@ -624,12 +675,12 @@ async function removeCurrentAccount() {
 
 .option-status-text {
   color: $color-text-muted;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
 }
 
 .menu-divider {
   height: 1px;
-  margin: 0.35rem 0;
+  margin: $space-xs 0;
 
   background: $color-border;
 }
@@ -637,17 +688,17 @@ async function removeCurrentAccount() {
 .add-account-button {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: $space-md;
 
   width: 100%;
 
-  padding: 0.55rem;
+  padding: $space-sm;
 
   color: $color-accent;
   background: transparent;
 
   border: 0;
-  border-radius: calc($radius-md - 2px);
+  border-radius: calc($radius-md - $radius-sm);
 
   cursor: pointer;
   text-align: left;
@@ -662,15 +713,15 @@ async function removeCurrentAccount() {
   }
 
   strong {
-    font-size: 0.8rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
   small {
-    margin-top: 0.1rem;
+    margin-top: $space-2xs;
 
     color: $color-text-muted;
-    font-size: 0.65rem;
+    font-size: $font-2xs;
   }
 }
 
@@ -694,8 +745,8 @@ async function removeCurrentAccount() {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 
-  margin-top: 1.25rem;
-  padding-top: 1rem;
+  margin-top: $space-lg;
+  padding-top: $space-lg;
 
   border-top: 1px solid $color-border;
 }
@@ -703,12 +754,12 @@ async function removeCurrentAccount() {
 .meta-item {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: $space-xs;
 
   min-width: 0;
 
   &:not(:first-child) {
-    padding-left: 1.25rem;
+    padding-left: $space-lg;
     border-left: 1px solid $color-border;
   }
 }
@@ -716,10 +767,10 @@ async function removeCurrentAccount() {
 .meta-label {
   color: $color-text-muted;
 
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 600;
 
-  letter-spacing: 0.05em;
+  letter-spacing: $font-tracking-wide;
   text-transform: uppercase;
 }
 
@@ -728,7 +779,7 @@ async function removeCurrentAccount() {
 
   color: $color-text;
 
-  font-size: 0.8rem;
+  font-size: $font-xs;
   font-weight: 500;
 
   white-space: nowrap;
@@ -748,54 +799,134 @@ async function removeCurrentAccount() {
   }
 }
 
-/* Authentication */
+/* Refresh */
 
-.auth-section {
-  margin-top: 1.25rem;
+.refresh-icon {
+  display: flex;
 
-  overflow: hidden;
-
-  background: $color-surface-2;
-
-  border: 1px solid $color-border;
-  border-radius: $radius-md;
+  &.spinning {
+    animation: refresh-spin 1s linear infinite;
+  }
 }
 
-.auth-header {
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-result {
+  --result-color: #{$color-success};
+
+  display: flex;
+  flex-direction: column;
+  gap: $space-md;
+
+  margin-top: $space-lg;
+  padding: $space-md $space-lg;
+
+  background: color-mix(in srgb, var(--result-color) 6%, $color-surface-2);
+
+  border: 1px solid color-mix(in srgb, var(--result-color) 30%, $color-border);
+  border-radius: $radius-md;
+
+  font-size: $font-xs;
+
+  &.failed {
+    --result-color: #{$color-warning};
+  }
+
+  details {
+    color: $color-text-muted;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+
+  code {
+    display: block;
+
+    margin-top: $space-sm;
+
+    font-size: $font-2xs;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+
+.result-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: $space-sm;
 
-  padding: 1rem 1.15rem;
-
-  border-bottom: 1px solid $color-border;
-
-  h4 {
-    margin: 0 0 0.2rem;
-
-    color: $color-text;
-    font-size: 0.85rem;
-    font-weight: 600;
-  }
+  color: var(--result-color);
 
   p {
+    flex: 1;
+    min-width: 0;
+
     margin: 0;
 
-    color: $color-text-muted;
-    font-size: 0.7rem;
+    color: $color-text;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
+}
+
+.server-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: $space-xs $space-lg;
+
+  margin: 0;
+  padding: 0;
+
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: $space-sm;
+
+    color: $color-text;
+
+    &::before {
+      content: "";
+
+      width: 7px;
+      height: 7px;
+
+      flex-shrink: 0;
+
+      background: $color-success;
+      border-radius: 50%;
+    }
+
+    &.failing::before {
+      background: $color-warning;
+    }
+
+    &.unreachable::before {
+      background: $color-error;
+    }
+  }
+}
+
+.server-state {
+  color: $color-text-muted;
+  white-space: nowrap;
 }
 
 /* Empty state */
 
 .empty-state {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1.25rem;
+  gap: $space-lg;
 
-  padding: 1.5rem;
+  padding: $space-xl;
 
   background: $color-surface-2;
 
@@ -823,31 +954,61 @@ async function removeCurrentAccount() {
   min-width: 0;
 
   h3 {
-    margin: 0 0 0.3rem;
+    margin: 0 0 $space-xs;
 
     color: $color-text;
-    font-size: 0.95rem;
+    font-size: $font-md;
     font-weight: 600;
   }
 
   p {
-    max-width: 500px;
+    max-width: $layout-container-3;
 
     margin: 0;
 
     color: $color-text-muted;
 
-    font-size: 0.75rem;
-    line-height: 1.5;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
 }
 
-.empty-auth {
-  grid-column: 1 / -1;
+// The colours that Microsoft prescribes for its sign-in button.
+.microsoft-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-md;
+  padding: $space-md $space-lg;
 
-  padding-top: 1rem;
+  color: #242424;
+  background: #fff;
+  border: 1px solid #8c8c8c;
+  border-radius: $radius-sm;
 
-  border-top: 1px solid $color-border;
+  font-family:
+    "Segoe UI",
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-size: $font-sm;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #f3f3f3;
+    border-color: #5e5e5e;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $color-focus;
+    outline-offset: 2px;
+  }
 }
 
 /* Responsive */
@@ -865,7 +1026,7 @@ async function removeCurrentAccount() {
 @media (max-width: 560px) {
   .account-main {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 1rem;
+    gap: $space-lg;
   }
 
   .account-avatar {
@@ -875,7 +1036,7 @@ async function removeCurrentAccount() {
 
   .account-name-row {
     h3 {
-      font-size: 1.05rem;
+      font-size: $font-md;
     }
   }
 
@@ -900,12 +1061,12 @@ async function removeCurrentAccount() {
 
   .account-meta {
     grid-template-columns: 1fr;
-    gap: 0.75rem;
+    gap: $space-md;
   }
 
   .meta-item:not(:first-child) {
     padding-left: 0;
-    padding-top: 0.75rem;
+    padding-top: $space-md;
 
     border-top: 1px solid $color-border;
     border-left: 0;
@@ -918,10 +1079,6 @@ async function removeCurrentAccount() {
 
   .empty-icon {
     margin: 0 auto;
-  }
-
-  .empty-auth {
-    text-align: left;
   }
 }
 </style>

@@ -16,9 +16,6 @@ use crate::{
     Logger,
 };
 
-/// Simultaneous downloads in [`ensure_files`].
-const MAX_CONCURRENT_DOWNLOADS: usize = 16;
-
 /// Pauses before trying a failed download again.
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(300), Duration::from_millis(1500)];
 
@@ -125,6 +122,7 @@ impl FileDownload {
     async fn fetch(&self) -> Result<Vec<u8>, Failure> {
         let temporary = |message| Failure { message, is_temporary: true };
 
+        let _permit = net::download_permit().await;
         let response = request(&self.url).await?;
         let bytes = read_body(response, &self.name(), self.size).await.map_err(temporary)?;
 
@@ -165,13 +163,14 @@ pub async fn ensure_files(files: Vec<FileDownload>) -> Result<(), String> {
 
     stream::iter(missing)
         .map(|file| async move { file.run().await })
-        .buffer_unordered(MAX_CONCURRENT_DOWNLOADS)
+        .buffer_unordered(net::max_downloads())
         .try_collect()
         .await
 }
 
-/// Requests a URL and turns unsuccessful statuses into errors.
+/// Requests data from an API and turns unsuccessful statuses into errors.
 pub async fn get(url: &str) -> Result<Response, String> {
+    net::pace_request().await;
     request(url).await.map_err(|failure| failure.message)
 }
 
@@ -197,6 +196,7 @@ pub async fn read_body(mut response: Response, name: &str, planned_size: Option<
     while let Some(chunk) = response.chunk().await.map_err(|error| format!("Failed to download {name}: {}", describe(&error)))? {
         bytes.extend_from_slice(&chunk);
         transfer.advance(chunk.len());
+        net::pace_download(chunk.len()).await;
     }
 
     transfer.finish();

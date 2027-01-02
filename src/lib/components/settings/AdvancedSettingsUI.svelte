@@ -204,24 +204,24 @@ function scheduleSave() {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
-  padding: 2rem 2.5rem;
-  margin-bottom: 2rem;
+  gap: $space-xl;
+  padding: $space-2xl $space-2xl;
+  margin-bottom: $space-2xl;
 
   background: $color-surface-1;
   border: 1px solid $color-border-muted;
   border-radius: $radius-2xl;
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.08);
+  box-shadow: $shadows-2;
 }
 
 .settings-tab h2 {
   margin: 0;
 
   color: $color-text;
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
+  line-height: $font-line-tight;
+  letter-spacing: $font-tracking-wide;
 
   background: linear-gradient(to right, $color-accent, $color-accent-secondary);
   background-clip: text;
@@ -230,11 +230,11 @@ function scheduleSave() {
 }
 
 .settings-tab > p {
-  margin: -1rem 0 0;
+  margin: calc(-1 * $space-lg) 0 0;
 
   color: $color-text-muted;
-  font-size: 0.95rem;
-  line-height: 1.5;
+  font-size: $font-md;
+  line-height: $font-line-normal;
 }
 
 form {
@@ -246,9 +246,9 @@ form {
 .setting-item {
   display: flex;
   align-items: center;
-  gap: 2.5rem;
+  gap: $space-2xl;
   min-width: 0;
-  padding: 1.25rem 0;
+  padding: $space-lg 0;
 
   border-bottom: 1px solid $color-border-muted;
 
@@ -263,38 +263,38 @@ form {
 
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: $space-xs;
 }
 
 .setting-info label {
   margin: 0;
 
   color: $color-text;
-  font-size: 1rem;
+  font-size: $font-md;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: $font-line-normal;
 }
 
 .setting-description {
   margin: 0;
 
   color: $color-text-muted;
-  font-size: 0.875rem;
-  line-height: 1.45;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 }
 
 .setting-control {
-  flex: 1 1 18rem;
+  flex: 1 1 $layout-container-1;
   min-width: 12rem;
 
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .slider-control {
-  gap: 0.7rem;
+  gap: $space-md;
 }
 
 .slider-control > input[type="range"] {
@@ -322,9 +322,9 @@ select,
   outline: none;
 
   transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color $motion-md $motion-ease-in-out,
+    background $motion-md $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-3;
@@ -342,8 +342,8 @@ input[type="number"],
 select {
   width: 100%;
   max-width: 20rem;
-  padding: 0.55rem 0.8rem;
-  font-size: 0.9rem;
+  padding: $space-sm $space-md;
+  font-size: $font-sm;
 }
 
 select {
@@ -367,9 +367,9 @@ input[type="checkbox"] {
   cursor: pointer;
 
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 
   &:hover {
     border-color: $color-accent-muted;
@@ -396,7 +396,7 @@ input[type="checkbox"]:checked::after {
   width: 0.35rem;
   height: 0.65rem;
 
-  margin: 0.15rem auto 0;
+  margin: $space-2xs auto 0;
 
   border-right: 2px solid $color-text;
   border-bottom: 2px solid $color-text;
@@ -407,16 +407,16 @@ input[type="checkbox"]:checked::after {
 .toggle-switch {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: $space-sm;
 }
 
 .setting-control label {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: $space-sm;
 
   color: $color-text;
-  font-size: 0.9rem;
+  font-size: $font-sm;
   cursor: pointer;
 }
 
@@ -431,7 +431,7 @@ input[type="range"] {
   margin: 0;
 
   appearance: none;
-  border-radius: 999px;
+  border-radius: $radius-round;
 
   background: linear-gradient(to right, $color-accent 0%, $color-accent var(--range-progress), $color-surface-3 var(--range-progress), $color-surface-3 100%);
 
@@ -441,7 +441,7 @@ input[type="range"] {
 
 input[type="range"]::-webkit-slider-runnable-track {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: transparent;
 }
 
@@ -450,7 +450,7 @@ input[type="range"]::-webkit-slider-thumb {
 
   width: 1rem;
   height: 1rem;
-  margin-top: -0.325rem;
+  margin-top: calc(-1 * $space-xs);
 
   border: 2px solid $color-surface-1;
   border-radius: 50%;
@@ -459,8 +459,8 @@ input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 0 1px $color-accent;
 
   transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
+    transform $motion-sm $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 }
 
 input[type="range"]:hover::-webkit-slider-thumb {
@@ -479,13 +479,13 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 input[type="range"]::-moz-range-track {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: $color-surface-3;
 }
 
 input[type="range"]::-moz-range-progress {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: $color-accent;
 }
 
@@ -500,8 +500,8 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 1px $color-accent;
 
   transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
+    transform $motion-sm $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 }
 
 input[type="range"]:hover::-moz-range-thumb {
@@ -527,9 +527,9 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 .advanced-extra-control {
   flex-direction: column;
   align-items: stretch;
-  gap: 0.75rem;
+  gap: $space-md;
 
-  min-width: 18rem;
+  min-width: $layout-container-1;
   width: 100%;
 }
 
@@ -540,9 +540,9 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space-sm;
 
-  padding: 0.75rem;
+  padding: $space-md;
 
   background: $color-surface-2;
   border: 1px solid $color-border-muted;
@@ -552,14 +552,14 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 .extra-table-header {
   display: grid;
   grid-template-columns: minmax(5rem, 10rem) minmax(0, 1fr) 2rem;
-  gap: 0.5rem;
+  gap: $space-sm;
 
-  padding: 0 0.25rem 0.25rem;
+  padding: 0 $space-xs $space-xs;
 
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: $font-tracking-wide;
   text-transform: uppercase;
 }
 
@@ -570,7 +570,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 .extra-row {
   display: grid;
   grid-template-columns: minmax(5rem, 10rem) minmax(0, 1fr) 2rem;
-  gap: 0.5rem;
+  gap: $space-sm;
 
   align-items: stretch;
 }
@@ -579,9 +579,9 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
   width: 100%;
 
-  padding: 0.55rem 0.7rem;
+  padding: $space-sm $space-md;
 
-  font-size: 0.9rem;
+  font-size: $font-sm;
   box-sizing: border-box;
 }
 
@@ -590,10 +590,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   width: 100%;
 
   min-height: 2.35rem;
-  padding: 0.55rem 0.7rem;
+  padding: $space-sm $space-md;
 
-  font-size: 0.9rem;
-  line-height: 1.4;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 
   resize: vertical;
   box-sizing: border-box;
@@ -615,13 +615,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   background: transparent;
   color: $color-error;
 
-  font-size: 1rem;
+  font-size: $font-md;
   cursor: pointer;
 
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out;
 
   &:hover {
     background: color-mix(in srgb, $color-error 12%, transparent);
@@ -644,8 +644,8 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   justify-content: center;
 
   min-height: 2.25rem;
-  margin-top: 0.25rem;
-  padding: 0.5rem 0.9rem;
+  margin-top: $space-xs;
+  padding: $space-sm $space-lg;
 
   border: 1px solid $color-border;
   border-radius: $radius-md;
@@ -654,16 +654,16 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   font-weight: 500;
 
   cursor: pointer;
 
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.15s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-3;
@@ -707,14 +707,14 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   background: $color-surface-2;
   color: $color-text-muted;
 
-  font-size: 1rem;
+  font-size: $font-md;
   cursor: pointer;
 
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.15s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-3;
@@ -737,13 +737,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 @media (max-width: 700px) {
   .settings-tab {
-    padding: 1.5rem;
+    padding: $space-xl;
   }
 
   .setting-item {
     flex-direction: column;
     align-items: stretch;
-    gap: 1rem;
+    gap: $space-lg;
   }
 
   .setting-info {
@@ -760,7 +760,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   }
 
   .extra-table {
-    padding: 0.5rem;
+    padding: $space-sm;
   }
 
   .extra-table-header {
@@ -769,7 +769,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
   .extra-row {
     grid-template-columns: minmax(0, 1fr) 2rem;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 
   .extra-key {

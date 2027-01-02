@@ -572,7 +572,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   border-radius: $radius-md;
   background: $color-error-muted;
   color: $color-error;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 
   > span {
     flex: 1;
@@ -624,7 +624,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   h2 {
     margin: 0;
     overflow: hidden;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -636,7 +636,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   display: block;
   margin-top: $space-xs;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .status-badge,
@@ -645,7 +645,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: $space-xs;
   color: $color-success;
-  font-size: 0.78rem;
+  font-size: $font-xs;
   white-space: nowrap;
 }
 
@@ -706,12 +706,12 @@ function handleModalKeydown(event: KeyboardEvent): void {
   border: 1px solid $color-border-muted;
   border-radius: $radius-md;
   color: $color-text-muted;
-  font-size: 0.72rem;
+  font-size: $font-xs;
 }
 
 .muted-message {
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .library-panel {
@@ -722,13 +722,13 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
 .library-header h2 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: $font-md;
   font-weight: 600;
 }
 
 .library-count {
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .skin-list {
@@ -799,7 +799,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
 .skin-list-name {
   overflow: hidden;
-  font-size: 0.82rem;
+  font-size: $font-sm;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -807,7 +807,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
 .skin-list-meta,
 .list-active-label {
-  font-size: 0.72rem;
+  font-size: $font-xs;
 }
 
 .skin-list-meta {
@@ -828,7 +828,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   }
 
   p {
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 }
 
@@ -847,7 +847,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   background: transparent;
   color: $color-text;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -893,7 +893,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 480px;
+  max-width: $layout-container-3;
   max-height: 90vh;
   overflow: hidden;
   border: 1px solid $color-border;
@@ -916,7 +916,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
   h2 {
     margin: 0;
-    font-size: 1rem;
+    font-size: $font-md;
   }
 }
 
@@ -937,7 +937,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   padding: 0;
   border: 0;
   color: $color-text;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 
   > span:first-child,
   legend {
@@ -964,7 +964,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
 
 .field-hint {
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 400;
 }
 
@@ -979,7 +979,7 @@ function handleModalKeydown(event: KeyboardEvent): void {
   gap: $space-sm;
   overflow-wrap: anywhere;
   color: $color-success;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .radio-group {

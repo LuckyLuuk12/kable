@@ -13,6 +13,7 @@ the profile/project state after an install or update.
 
 <script lang="ts">
 import { app, type KableProfile, type KableProject, type Project, type ProjectVersion } from "#lib";
+import { untrack } from "svelte";
 
 let {
   profile = null,
@@ -35,11 +36,49 @@ function isKableProject(value: KableProject | Project): value is KableProject {
 
 let projectData = $derived(isKableProject(project) ? project.project : project);
 
+let projectId = $derived(projectData.project_id);
+
+/**
+ * Every version of the project. Lists only know the installed one.
+ */
+let versions = $state.raw<ProjectVersion[]>([]);
+let versionsState = $state<"loading" | "ready" | "failed">("loading");
+
+$effect(() => {
+  // Only another project needs other versions, not another object for the same one.
+  void projectId;
+  let cancelled = false;
+
+  versionsState = "loading";
+
+  app.projectsService
+    .getVersions(untrack(() => projectData))
+    .then((loaded) => {
+      if (!cancelled) {
+        versions = loaded;
+        versionsState = "ready";
+      }
+    })
+    .catch(() => {
+      if (!cancelled) {
+        versionsState = "failed";
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+});
+
 let installedVersionId = $derived(isKableProject(project) ? project.version_id : null);
 
-let installedVersion = $derived(installedVersionId ? (projectData.versions.find((version) => version.id === installedVersionId) ?? null) : null);
+let installedVersion = $derived(
+  installedVersionId
+    ? (versions.find((version) => version.id === installedVersionId) ?? projectData.versions.find((version) => version.id === installedVersionId) ?? null)
+    : null,
+);
 
-let selectedVersion = $derived(selectedVersionId ? (projectData.versions.find((version) => version.id === selectedVersionId) ?? null) : null);
+let selectedVersion = $derived(selectedVersionId ? (versions.find((version) => version.id === selectedVersionId) ?? null) : null);
 
 function normalize(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -96,9 +135,7 @@ function versionMatchesFilters(version: ProjectVersion): boolean {
   return versionMatchesSearch(version) && versionMatchesCompatibility(version);
 }
 
-let sortedVersions = $derived(
-  [...projectData.versions].filter(versionMatchesFilters).sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime()),
-);
+let sortedVersions = $derived([...versions].filter(versionMatchesFilters).sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime()));
 
 let filterDescription = $derived.by(() => {
   if (!filterCompatibility) {
@@ -235,7 +272,7 @@ async function installVersion(version: ProjectVersion): Promise<void> {
     if (isKableProject(project)) {
       await app.projectsService.update(profile, project, version.id);
     } else {
-      await app.projectsService.install(profile, project, version.id);
+      await app.projectsService.install(profile, { ...project, versions: [version] }, version.id);
     }
 
     selectedVersionId = version.id;
@@ -281,11 +318,11 @@ $effect(() => {
       {#if isKableProject(project)}
         <span class="installed">
           Installed:
-          {projectData.versions.find((version) => version.id === project.version_id)?.version_number ?? project.version_id}
+          {installedVersion?.version_number ?? project.version_id}
         </span>
       {:else}
         <span class="available">
-          {projectData.versions.length.toLocaleString()} versions
+          {versionsState === "loading" ? "Loading versions..." : `${versions.length.toLocaleString()} versions`}
         </span>
       {/if}
     </div>
@@ -309,7 +346,7 @@ $effect(() => {
         <div><strong>Version filters</strong> <span>{filterDescription}</span></div>
 
         <span class="filter-count">
-          {sortedVersions.length} / {projectData.versions.length}
+          {sortedVersions.length} / {versions.length}
         </span>
       </div>
 
@@ -338,7 +375,12 @@ $effect(() => {
   <div class="versions">
     {#if sortedVersions.length === 0}
       <div class="empty">
-        {#if projectData.versions.length === 0}
+        {#if versionsState === "loading"}
+          <strong>Loading versions...</strong>
+        {:else if versionsState === "failed"}
+          <strong>The versions couldn't be loaded.</strong>
+          <span>Check your connection and open this list again.</span>
+        {:else if versions.length === 0}
           <strong>No versions available.</strong>
           <span>This project does not contain version data.</span>
         {:else if search}
@@ -560,7 +602,7 @@ $effect(() => {
   h2 {
     margin: 0;
 
-    font-size: 1.15rem;
+    font-size: $font-lg;
     font-weight: 600;
   }
 
@@ -570,7 +612,7 @@ $effect(() => {
     overflow: hidden;
 
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
 
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -589,7 +631,7 @@ $effect(() => {
   background: $color-surface-2;
   color: $color-text-muted;
 
-  font-size: 0.68rem;
+  font-size: $font-2xs;
   font-weight: 500;
 }
 
@@ -613,7 +655,7 @@ $effect(() => {
   width: 100%;
 
   padding: $space-sm $space-md;
-  padding-right: 2.25rem;
+  padding-right: $space-2xl;
 
   border: 1px solid $color-border;
   border-radius: $radius-md;
@@ -624,11 +666,11 @@ $effect(() => {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.78rem;
+  font-size: $font-xs;
 
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color $motion-sm $motion-ease-in-out,
+    background-color $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-surface-3;
@@ -681,14 +723,14 @@ $effect(() => {
   color: $color-text-muted;
 
   font: inherit;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 
   cursor: pointer;
 
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out;
 
   &:hover,
   &.active {
@@ -730,7 +772,7 @@ $effect(() => {
     min-width: 0;
 
     strong {
-      font-size: 0.72rem;
+      font-size: $font-xs;
       font-weight: 600;
     }
 
@@ -738,7 +780,7 @@ $effect(() => {
       overflow: hidden;
 
       color: $color-text-muted;
-      font-size: 0.65rem;
+      font-size: $font-2xs;
 
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -750,7 +792,7 @@ $effect(() => {
   flex: 0 0 auto;
 
   color: $color-text-muted;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
 }
 
 .filter-options {
@@ -795,7 +837,7 @@ $effect(() => {
   }
 
   strong {
-    font-size: 0.68rem;
+    font-size: $font-2xs;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -806,7 +848,7 @@ $effect(() => {
     overflow: hidden;
 
     color: $color-text-muted;
-    font-size: 0.6rem;
+    font-size: $font-2xs;
 
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -859,9 +901,9 @@ $effect(() => {
   background: $color-surface-2;
 
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out;
 
   &.selected {
     border-color: $color-accent;
@@ -870,7 +912,7 @@ $effect(() => {
   }
 
   &.installed {
-    border-color: rgba(34, 197, 94, 0.35);
+    border-color: color-mix(in srgb, $color-success 35%, transparent);
   }
 
   &:hover {
@@ -932,7 +974,7 @@ $effect(() => {
   strong {
     overflow: hidden;
 
-    font-size: 0.82rem;
+    font-size: $font-sm;
     font-weight: 600;
 
     text-overflow: ellipsis;
@@ -944,7 +986,7 @@ $effect(() => {
   flex: 0 0 auto;
 
   color: $color-text-muted;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
 }
 
 .featured,
@@ -956,28 +998,28 @@ $effect(() => {
   display: inline-flex;
   align-items: center;
 
-  padding: 2px $space-xs;
+  padding: $space-2xs $space-xs;
 
   border-radius: $radius-round;
 
-  font-size: 0.58rem;
+  font-size: $font-2xs;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: $font-line-tight;
 }
 
 .featured {
-  background: rgba(234, 179, 8, 0.12);
+  background: color-mix(in srgb, $color-warning 12%, transparent);
   color: $color-warning;
 }
 
 .current {
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, $color-success 12%, transparent);
   color: $color-success;
 }
 
 .incompatible,
 .incompatible-badge {
-  background: rgba(239, 68, 68, 0.12);
+  background: color-mix(in srgb, $color-error 12%, transparent);
   color: $color-error;
 }
 
@@ -987,7 +1029,7 @@ $effect(() => {
 }
 
 .current-badge {
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, $color-success 12%, transparent);
   color: $color-success;
 }
 
@@ -1001,8 +1043,8 @@ $effect(() => {
 
   color: $color-text-muted;
 
-  font-size: 0.65rem;
-  line-height: 1.3;
+  font-size: $font-2xs;
+  line-height: $font-line-tight;
 }
 
 /* Changelog */
@@ -1025,7 +1067,7 @@ $effect(() => {
   color: $color-text-muted;
 
   font: inherit;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   text-align: left;
 
   cursor: pointer;
@@ -1041,7 +1083,7 @@ $effect(() => {
 }
 
 .chevron {
-  font-size: 0.6rem;
+  font-size: $font-2xs;
 }
 
 .changelog {
@@ -1060,8 +1102,8 @@ $effect(() => {
 
     color: $color-text-muted;
 
-    font-size: 0.68rem;
-    line-height: 1.45;
+    font-size: $font-2xs;
+    line-height: $font-line-normal;
 
     white-space: pre-wrap;
   }
@@ -1087,11 +1129,11 @@ $effect(() => {
 
   strong {
     color: $color-text;
-    font-size: 0.8rem;
+    font-size: $font-xs;
   }
 
   span {
-    font-size: 0.7rem;
+    font-size: $font-2xs;
   }
 }
 
@@ -1124,7 +1166,7 @@ $effect(() => {
   h3 {
     margin: 0;
 
-    font-size: 0.95rem;
+    font-size: $font-md;
     font-weight: 600;
   }
 
@@ -1135,7 +1177,7 @@ $effect(() => {
 
     color: $color-text-muted;
 
-    font-size: 0.72rem;
+    font-size: $font-xs;
   }
 }
 
@@ -1172,16 +1214,16 @@ $effect(() => {
   .label {
     color: $color-text-muted;
 
-    font-size: 0.62rem;
+    font-size: $font-2xs;
 
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: $font-tracking-wide;
   }
 
   span:last-child {
     color: $color-text;
 
-    font-size: 0.72rem;
+    font-size: $font-xs;
 
     word-break: break-word;
   }
@@ -1201,7 +1243,7 @@ $effect(() => {
   h4 {
     margin: 0 0 $space-sm;
 
-    font-size: 0.72rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
@@ -1210,8 +1252,8 @@ $effect(() => {
 
     color: $color-text-muted;
 
-    font-size: 0.68rem;
-    line-height: 1.45;
+    font-size: $font-2xs;
+    line-height: $font-line-normal;
 
     white-space: pre-wrap;
   }
@@ -1236,13 +1278,13 @@ $effect(() => {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 
   cursor: pointer;
 
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-accent-hover;
@@ -1268,7 +1310,7 @@ $effect(() => {
   background: $color-surface-2;
   color: $color-text-muted;
 
-  font-size: 0.68rem;
+  font-size: $font-2xs;
   text-align: center;
 }
 

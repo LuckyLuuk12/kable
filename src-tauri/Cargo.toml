@@ -49,7 +49,14 @@ image = { version = "0.25.9", default-features = false, features = [
   "ico",
 ] }
 kable-macros = { path = "../kable-macros" }
-keyring = "3.6.3"
+# Without these features, it silently keeps everything in memory only. Each one only affects its own platform.
+keyring = { version = "3.6.3", features = [
+  "apple-native",
+  "windows-native",
+  "sync-secret-service",
+  "crypto-rust",
+  "vendored",
+] }
 lazy_static = "1.4"
 libc = "0.2.182"
 md-5 = "0.11.0"

@@ -7,7 +7,7 @@ import { MediaQuery, SvelteDate, SvelteMap } from "svelte/reactivity";
 import type { Service } from "./app.svelte";
 
 /** Used when the user did not choose an icon template. */
-const DEFAULT_ICON_TEMPLATE = "lucide";
+const DEFAULT_ICON_TEMPLATE = "svg";
 
 type SoundpackListEntry = {
   name: string;
@@ -95,9 +95,17 @@ export class CustomizationService implements Service {
 
   /* Events & Fun */
 
+  /**
+   * The value of `advanced.extra.fun`, which replaces the calendar: the ID of an event turns
+   * that event on, and anything else turns all events off. Empty means it is not set.
+   */
+  private get funOverride(): string | null {
+    return this.settings?.advanced?.extra?.["fun"]?.trim() || null;
+  }
+
   /** The event in `advanced.extra.fun`, with which testers can try an event on any day. */
   private get forcedEvent(): EventId | null {
-    const chosen = this.settings?.advanced?.extra?.["fun"];
+    const chosen = this.funOverride;
     return isEventId(chosen) && (this.settings?.misc?.enable_fun ?? true) ? chosen : null;
   }
 
@@ -106,7 +114,7 @@ export class CustomizationService implements Service {
     // Until the settings are known, it is unknown whether the user wants this.
     if (!this.settings || !(this.settings.misc?.enable_fun ?? true)) return false;
 
-    return this.forcedEvent ? this.forcedEvent === event : isEventOn(event, new SvelteDate());
+    return this.funOverride ? this.forcedEvent === event : isEventOn(event, new SvelteDate());
   }
 
   /** The event that decides the theme, background and sounds. */
@@ -552,8 +560,8 @@ export class CustomizationService implements Service {
   }
 
   /**
-   * Resolve an icon from the selected template, or from Lucide when none is selected.
-   * Lucide also fills in the icons that a template does not have.
+   * Resolve an icon from the selected template, or from the default one when none is selected.
+   * The default one also fills in the icons that a template does not have.
    */
   async getIcon(key: string): Promise<IconData | undefined> {
     if (this.iconTemplates.length === 0) {

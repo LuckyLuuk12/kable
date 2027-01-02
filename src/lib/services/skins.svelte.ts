@@ -92,11 +92,7 @@ export class SkinsService implements Service {
     this.error = null;
 
     try {
-      const [profile, currentSkin, localSkins] = await Promise.all([
-        api.getPlayerProfile(account),
-        api.getCurrentSkinInfo(account),
-        api.getLocalSkins(),
-      ]);
+      const [profile, currentSkin, localSkins] = await api.loadSkins(account);
 
       if (!this.isActiveAccount(account)) return;
 

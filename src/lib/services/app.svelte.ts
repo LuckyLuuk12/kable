@@ -1,5 +1,5 @@
 import { api } from "#lib";
-import { type ModalInstance } from "#lib/utils/modal.js";
+import type { ModalInstance, ModalOptions } from "#lib/utils/modal.js";
 import type { Component } from "svelte";
 import { ActivityService } from "./activity.svelte";
 import { AuthService } from "./auth.svelte";
@@ -160,12 +160,14 @@ export class AppService {
   public show<TResult = void, TProps extends Record<string, unknown> = Record<string, unknown>>(
     component: Component<TProps>,
     props: TProps = {} as TProps,
+    { isPersistent = false }: ModalOptions = {},
   ): Promise<TResult> {
     return new Promise<TResult>((resolve) => {
       this.stack.push({
         id: crypto.randomUUID(),
         component,
         props,
+        isPersistent,
         resolve: resolve as (value: unknown) => void,
       });
     });

@@ -38,40 +38,39 @@ let installedVersion = $derived.by(() => {
   );
 });
 
-let latestCompatibleVersion = $derived(profile ? app.projectsService.getLatestCompatibleVersion(profile, project) : null);
+// An estimate, because search results come without their versions. Installing looks up the actual version.
+let mayBeCompatible = $derived(profile ? app.projectsService.mayBeCompatible(profile, project) : false);
 
 let hasGallery = $derived((project.gallery?.length ?? 0) > 0);
 
 /*
- * There is something installable only when we have a compatible
- * version for the current profile.
+ * There is something installable only when the project seems to
+ * support the current profile.
  */
-let canInstall = $derived(!isInstalled && latestCompatibleVersion !== null);
+let canInstall = $derived(!isInstalled && mayBeCompatible);
 
 /*
- * Only show the update action when the backend-equivalent logic says
- * there is an actual compatible update.
+ * Only show the update action when the backend found a compatible
+ * update.
  */
-let canUpdate = $derived(isInstalled && isUpdateAvailable && latestCompatibleVersion !== null);
+let canUpdate = $derived(isInstalled && isUpdateAvailable);
 
 async function install() {
   if (!profile || installing) return;
-
-  /*
-   * Always resolve the version from the same compatible-version
-   * calculation used by the UI.
-   *
-   * Never use project.latest_version here.
-   */
-  const version = latestCompatibleVersion;
-
-  if (!version) return;
 
   if (installed && !isUpdateAvailable) return;
 
   installing = true;
 
   try {
+    // Never use project.latest_version here, because it may not support the profile.
+    const version = await app.projectsService.findLatestCompatibleVersion(profile, project);
+
+    if (!version) {
+      app.notificationService.error(`${project.title} has no version for this profile.`);
+      return;
+    }
+
     if (installed) {
       /*
        * Pass the selected Modrinth version ID explicitly.
@@ -86,7 +85,7 @@ async function install() {
        * allowing the backend/download layer to fall back to
        * project.latest_version.
        */
-      await app.projectsService.install(profile, project, version.id);
+      await app.projectsService.install(profile, { ...project, versions: [version] }, version.id);
     }
   } finally {
     installing = false;
@@ -240,7 +239,7 @@ $effect(() => {
         type="button"
         disabled={installing}
         onclick={install}
-        title={canUpdate ? `Update to ${project.latest_version}` : `Install ${latestCompatibleVersion?.version_number ?? "unknown version"}`}
+        title={canUpdate ? "Update to the latest compatible version" : "Install the latest compatible version"}
       >
         {#if installing}
           {canUpdate ? "Updating..." : "Installing..."}
@@ -259,21 +258,21 @@ $effect(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: $space-md;
 
-  padding: 14px;
+  padding: $space-md;
 
   border: 1px solid $color-border-muted;
-  border-radius: 12px;
+  border-radius: $radius-xl;
 
   background: $color-surface-1;
   color: $color-text;
 
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    box-shadow 0.15s ease,
-    opacity 0.15s ease;
+    border-color $motion-sm $motion-ease-in-out,
+    background $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out,
+    opacity $motion-sm $motion-ease-in-out;
 
   &:hover {
     border-color: $color-border;
@@ -296,7 +295,7 @@ $effect(() => {
   display: flex;
   width: 100%;
   min-width: 0;
-  gap: 14px;
+  gap: $space-md;
 
   padding: 0;
 
@@ -310,7 +309,7 @@ $effect(() => {
   &:focus-visible {
     outline: 2px solid $color-focus;
     outline-offset: 4px;
-    border-radius: 6px;
+    border-radius: $radius-md;
   }
 }
 
@@ -321,7 +320,7 @@ $effect(() => {
   height: 64px;
 
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: $radius-lg;
 
   background: $color-surface-2;
 
@@ -345,7 +344,7 @@ $effect(() => {
 
   color: $color-text;
 
-  font-size: 26px;
+  font-size: $font-2xl;
   font-weight: 700;
 }
 
@@ -357,9 +356,9 @@ $effect(() => {
 .project-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: $space-sm;
 
-  margin-bottom: 4px;
+  margin-bottom: $space-xs;
 
   h3 {
     min-width: 0;
@@ -367,9 +366,9 @@ $effect(() => {
 
     overflow: hidden;
 
-    font-size: 15px;
+    font-size: $font-md;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: $font-line-tight;
 
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -379,16 +378,16 @@ $effect(() => {
 .installed-badge {
   flex: 0 0 auto;
 
-  padding: 2px 7px;
+  padding: $space-2xs $space-sm;
 
-  border-radius: 999px;
+  border-radius: $radius-round;
 
   background: $color-selected;
   color: $color-accent-muted;
 
-  font-size: 10px;
+  font-size: $font-2xs;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: $font-line-normal;
   text-transform: uppercase;
 }
 
@@ -404,23 +403,23 @@ $effect(() => {
 
   color: $color-text-muted;
 
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 }
 
 .metadata {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: $space-sm;
 
-  margin-top: 7px;
+  margin-top: $space-sm;
 
   overflow: hidden;
 
   color: $color-placeholder;
 
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: $font-2xs;
+  line-height: $font-line-tight;
 
   span {
     overflow: hidden;
@@ -437,24 +436,24 @@ $effect(() => {
 
 .categories {
   display: flex;
-  gap: 5px;
+  gap: $space-xs;
 
-  margin-top: 8px;
+  margin-top: $space-sm;
 
   overflow: hidden;
 
   span {
     flex: 0 0 auto;
 
-    padding: 3px 7px;
+    padding: $space-2xs $space-sm;
 
-    border-radius: 5px;
+    border-radius: $radius-md;
 
     background: $color-surface-2;
     color: $color-text-muted;
 
-    font-size: 10px;
-    line-height: 1.2;
+    font-size: $font-2xs;
+    line-height: $font-line-tight;
   }
 }
 
@@ -463,7 +462,7 @@ $effect(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: $space-xs;
 }
 
 .installed-version {
@@ -475,8 +474,8 @@ $effect(() => {
 
   color: $color-placeholder;
 
-  font-family: monospace;
-  font-size: 10px;
+  font-family: $font-mono;
+  font-size: $font-2xs;
 
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -486,25 +485,25 @@ $effect(() => {
   flex: 0 0 auto;
 
   min-height: 28px;
-  padding: 0 9px;
+  padding: 0 $space-sm;
 
   border: 1px solid $color-border-muted;
-  border-radius: 6px;
+  border-radius: $radius-md;
 
   background: $color-surface-2;
   color: $color-text-muted;
 
   font: inherit;
-  font-size: 11px;
+  font-size: $font-2xs;
   font-weight: 500;
 
   cursor: pointer;
 
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease,
-    color 0.12s ease,
-    opacity 0.12s ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    opacity $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     border-color: $color-border;
@@ -548,7 +547,7 @@ $effect(() => {
 
 @media (max-width: 600px) {
   .project-card {
-    padding: 12px;
+    padding: $space-md;
   }
 
   .project-icon {
@@ -565,7 +564,7 @@ $effect(() => {
   .installed-version {
     width: 100%;
     margin-right: 0;
-    margin-bottom: 2px;
+    margin-bottom: $space-2xs;
   }
 }
 </style>

@@ -192,7 +192,7 @@ async function refreshWorlds() {
 
 .world-controls select {
   min-width: 180px;
-  max-width: 280px;
+  max-width: $layout-container-1;
   padding: $space-2 $space-md;
   border: 1px solid $color-border;
   border-radius: $radius-md;
@@ -268,9 +268,9 @@ async function refreshWorlds() {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-hover;

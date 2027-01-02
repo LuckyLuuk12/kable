@@ -199,25 +199,25 @@ $effect(() => {
   &.icon-sm {
     width: 1rem;
     height: 1rem;
-    font-size: 0.875rem;
+    font-size: $font-sm;
   }
 
   &.icon-md {
     width: 1.5rem;
     height: 1.5rem;
-    font-size: 1.25rem;
+    font-size: $font-xl;
   }
 
   &.icon-lg {
     width: 2rem;
     height: 2rem;
-    font-size: 1.75rem;
+    font-size: $font-3xl;
   }
 
   &.icon-xl {
     width: 3rem;
     height: 3rem;
-    font-size: 2.5rem;
+    font-size: $font-3xl;
   }
 
   &.icon-emoji {

@@ -12,11 +12,11 @@ pub async fn browse(
     smart_filter: bool,
     project_type: ProjectType,
 ) -> Result<ModrinthResults, String> {
-    browse_cached(search, project_type, smart_filter, profile.version.loader.to_string(), profile.version.minecraft_version).await
+    search_cached(search, project_type, smart_filter, profile.version.loader.to_string(), profile.version.minecraft_version).await
 }
 
-#[persistent_cache(parent = "projects", ttl_secs = 302400, offline_fallback)]
-async fn browse_cached(
+#[persistent_cache(parent = "project_searches", ttl_secs = 302400, offline_fallback)]
+async fn search_cached(
     mut search: ProjectSearch,
     project_type: ProjectType,
     smart_filter: bool,
@@ -38,9 +38,9 @@ async fn browse_cached(
     }
 
     match project_type {
-        ProjectType::Mod => search_mods(search, true).await,
-        ProjectType::Resourcepack => search_resourcepacks(search, true).await,
-        ProjectType::Shader => search_shaderpacks(search, true).await,
+        ProjectType::Mod => search_mods(search, false).await,
+        ProjectType::Resourcepack => search_resourcepacks(search, false).await,
+        ProjectType::Shader => search_shaderpacks(search, false).await,
         _ => Err("Unsupported project type for browsing".to_string()),
     }
 }

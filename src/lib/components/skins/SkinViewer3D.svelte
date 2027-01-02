@@ -471,14 +471,14 @@ $effect(() => {
   onclick={handleClick}
 ></canvas>
 
-<style>
+<style lang="scss">
 .skin-viewer-canvas {
   display: block;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  border-radius: 8px;
+  border-radius: $radius-lg;
   outline-offset: 2px;
 }
 </style>

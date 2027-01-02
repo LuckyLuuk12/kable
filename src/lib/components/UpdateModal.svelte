@@ -211,15 +211,15 @@ function handleKeydown(event: KeyboardEvent): void {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
+  background: $color-backdrop;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 10000;
-  padding: 1rem;
-  animation: fadeIn 0.2s ease-out;
+  padding: $space-lg;
+  animation: fadeIn $motion-md $motion-ease-out;
 }
 
 @keyframes fadeIn {
@@ -233,11 +233,11 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 .modal-content {
-  background: var(--card);
-  border-radius: 0.75rem;
+  background: $color-surface-1;
+  border-radius: $radius-xl;
   border: 2px solid $color-accent;
   box-shadow:
-    0 20px 60px rgba(0, 0, 0, 0.5),
+    $shadows-5,
     0 0 0 1px rgba(255, 255, 255, 0.05);
   max-width: 600px;
   width: 100%;
@@ -245,7 +245,7 @@ function handleKeydown(event: KeyboardEvent): void {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: slideUp 0.3s ease-out;
+  animation: slideUp $motion-xl $motion-ease-out;
 }
 
 @keyframes slideUp {
@@ -264,14 +264,14 @@ function handleKeydown(event: KeyboardEvent): void {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 1.5rem;
-  border-bottom: 1px solid color-mix(in srgb, $color-accent, 15%, transparent);
-  background: linear-gradient(135deg, color-mix(in srgb, $color-accent, 8%, transparent) 0%, color-mix(in srgb, $color-accent-secondary, 5%, transparent) 100%);
+  padding: $space-xl;
+  border-bottom: 1px solid color-mix(in srgb, $color-accent 15%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, $color-accent 8%, transparent) 0%, color-mix(in srgb, $color-accent-secondary 5%, transparent) 100%);
 
   .header-content {
     display: flex;
     align-items: flex-start;
-    gap: 1rem;
+    gap: $space-lg;
     flex: 1;
 
     .update-icon {
@@ -279,12 +279,12 @@ function handleKeydown(event: KeyboardEvent): void {
       width: 48px;
       height: 48px;
       background: $color-accent;
-      border-radius: 0.5rem;
+      border-radius: $radius-lg;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: white;
-      box-shadow: 0 4px 12px color-mix(in srgb, $color-accent, 30%, transparent);
+      color: $color-text;
+      box-shadow: 0 4px 12px color-mix(in srgb, $color-accent 30%, transparent);
     }
 
     .header-text {
@@ -292,16 +292,16 @@ function handleKeydown(event: KeyboardEvent): void {
       min-width: 0;
 
       h2 {
-        margin: 0 0 0.25rem;
-        font-size: 1.25rem;
+        margin: 0 0 $space-xs;
+        font-size: $font-xl;
         font-weight: 600;
-        color: var(--text);
+        color: $color-text;
       }
 
       .version-info {
         margin: 0;
-        font-size: 0.875rem;
-        color: var(--text-muted);
+        font-size: $font-sm;
+        color: $color-text-muted;
 
         strong {
           color: $color-accent;
@@ -310,7 +310,7 @@ function handleKeydown(event: KeyboardEvent): void {
 
         .current-version {
           opacity: 0.7;
-          font-size: 0.8125rem;
+          font-size: $font-sm;
         }
       }
     }
@@ -319,19 +319,19 @@ function handleKeydown(event: KeyboardEvent): void {
   .close-btn {
     background: transparent;
     border: none;
-    color: var(--placeholder);
+    color: $color-text-muted;
     cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 0.375rem;
-    transition: all 0.2s ease;
+    padding: $space-sm;
+    border-radius: $radius-md;
+    transition: all $motion-md $motion-ease-in-out;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--text), 10%, transparent);
-      color: var(--text);
+      background: color-mix(in srgb, $color-text 10%, transparent);
+      color: $color-text;
     }
 
     &:disabled {
@@ -344,30 +344,30 @@ function handleKeydown(event: KeyboardEvent): void {
 .modal-body {
   flex: 1;
   overflow-y: auto;
-  padding: 1.5rem;
+  padding: $space-xl;
 
   .no-notes {
     margin: 0;
-    color: var(--text-muted);
+    color: $color-text-muted;
     text-align: center;
-    padding: 2rem 0;
+    padding: $space-2xl 0;
   }
 
   .release-notes {
     h3 {
-      margin: 0 0 1rem;
-      font-size: 1rem;
+      margin: 0 0 $space-lg;
+      font-size: $font-md;
       font-weight: 600;
-      color: var(--text);
+      color: $color-text;
     }
 
     .notes-content {
-      background: var(--container);
-      border-radius: 0.5rem;
-      padding: 1rem;
-      color: var(--text-muted);
-      font-size: 0.875rem;
-      line-height: 1.6;
+      background: $color-surface-2;
+      border-radius: $radius-lg;
+      padding: $space-lg;
+      color: $color-text-muted;
+      font-size: $font-sm;
+      line-height: $font-line-normal;
       max-height: 300px;
       overflow-y: auto;
     }
@@ -375,7 +375,7 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 :global(.markdown-content p) {
-  margin: 0.5rem 0;
+  margin: $space-sm 0;
 }
 
 :global(.markdown-content p:first-child) {
@@ -389,7 +389,7 @@ function handleKeydown(event: KeyboardEvent): void {
 :global(.markdown-content a) {
   color: $color-accent;
   text-decoration: underline;
-  transition: opacity 0.15s;
+  transition: opacity $motion-sm;
 }
 
 :global(.markdown-content a:hover) {
@@ -397,7 +397,7 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 :global(.markdown-content strong) {
-  color: var(--text);
+  color: $color-text;
   font-weight: 600;
 }
 
@@ -406,20 +406,20 @@ function handleKeydown(event: KeyboardEvent): void {
 }
 
 :global(.markdown-content code) {
-  background: var(--card);
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.25rem;
-  font-family: "Courier New", monospace;
+  background: $color-surface-1;
+  padding: $space-2xs $space-xs;
+  border-radius: $radius-md;
+  font-family: $font-mono;
   font-size: 0.85em;
   color: $color-accent;
 }
 
 :global(.markdown-content pre) {
-  background: var(--card);
-  border-radius: 0.375rem;
-  padding: 0.75rem;
+  background: $color-surface-1;
+  border-radius: $radius-md;
+  padding: $space-md;
   overflow-x: auto;
-  margin: 0.5rem 0;
+  margin: $space-sm 0;
 }
 
 :global(.markdown-content pre code) {
@@ -433,8 +433,8 @@ function handleKeydown(event: KeyboardEvent): void {
 :global(.markdown-content h4),
 :global(.markdown-content h5),
 :global(.markdown-content h6) {
-  color: var(--text);
-  margin: 1rem 0 0.5rem;
+  color: $color-text;
+  margin: $space-lg 0 $space-sm;
   font-weight: 600;
 }
 
@@ -467,59 +467,59 @@ function handleKeydown(event: KeyboardEvent): void {
 
 :global(.markdown-content ul),
 :global(.markdown-content ol) {
-  margin: 0.5rem 0;
-  padding-left: 1.5rem;
+  margin: $space-sm 0;
+  padding-left: $space-xl;
 }
 
 :global(.markdown-content ul li),
 :global(.markdown-content ol li) {
-  margin: 0.25rem 0;
+  margin: $space-xs 0;
 }
 
 :global(.markdown-content blockquote) {
   border-left: 3px solid $color-accent;
-  padding-left: 1rem;
-  margin: 0.5rem 0;
-  color: var(--text-muted);
+  padding-left: $space-lg;
+  margin: $space-sm 0;
+  color: $color-text-muted;
 }
 
 :global(.markdown-content hr) {
   border: none;
-  border-top: 1px solid var(--dark-200);
-  margin: 1rem 0;
+  border-top: 1px solid $color-border-muted;
+  margin: $space-lg 0;
 }
 
 :global(.markdown-content img) {
   max-width: 100%;
   height: auto;
-  border-radius: 0.375rem;
+  border-radius: $radius-md;
 }
 
 .modal-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.5rem;
-  border-top: 1px solid var(--dark-200);
-  gap: 1rem;
+  padding: $space-lg $space-xl;
+  border-top: 1px solid $color-border-muted;
+  gap: $space-lg;
 
   .action-buttons {
     display: flex;
-    gap: 0.5rem;
+    gap: $space-sm;
     flex-wrap: wrap;
   }
 
   button {
-    padding: 0.625rem 1.25rem;
-    border-radius: 0.375rem;
-    font-size: 0.875rem;
+    padding: $space-sm $space-lg;
+    border-radius: $radius-md;
+    font-size: $font-sm;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all $motion-md $motion-ease-in-out;
     border: none;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
     white-space: nowrap;
 
     &:disabled {
@@ -530,35 +530,35 @@ function handleKeydown(event: KeyboardEvent): void {
 
   .btn-secondary {
     background: transparent;
-    border: 1px solid var(--dark-300);
-    color: var(--text-muted);
+    border: 1px solid $color-border;
+    color: $color-text-muted;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--text), 5%, transparent);
-      border-color: var(--dark-400);
-      color: var(--text);
+      background: color-mix(in srgb, $color-text 5%, transparent);
+      border-color: $color-accent;
+      color: $color-text;
     }
   }
 
   .btn-download {
-    background: color-mix(in srgb, $color-accent-tertiary, 15%, transparent);
-    border: 1px solid color-mix(in srgb, $color-accent-tertiary, 30%, transparent);
+    background: color-mix(in srgb, $color-accent-tertiary 15%, transparent);
+    border: 1px solid color-mix(in srgb, $color-accent-tertiary 30%, transparent);
     color: $color-accent-tertiary;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, $color-accent-tertiary, 25%, transparent);
+      background: color-mix(in srgb, $color-accent-tertiary 25%, transparent);
       border-color: $color-accent-tertiary;
     }
   }
 
   .btn-primary {
     background: $color-accent;
-    color: white;
+    color: $color-text;
 
     &:hover:not(:disabled) {
-      background: color-mix(in srgb, $color-accent, 90%, black);
+      background: $color-accent-hover;
       transform: translateY(-1px);
-      box-shadow: 0 4px 12px color-mix(in srgb, $color-accent, 30%, transparent);
+      box-shadow: 0 4px 12px color-mix(in srgb, $color-accent 30%, transparent);
     }
 
     &:active:not(:disabled) {
@@ -570,7 +570,7 @@ function handleKeydown(event: KeyboardEvent): void {
 @media (max-width: 640px) {
   .modal-content {
     max-width: 100%;
-    margin: 0.5rem;
+    margin: $space-sm;
   }
 
   .modal-header .header-content {

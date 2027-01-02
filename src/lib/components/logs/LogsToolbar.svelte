@@ -157,9 +157,9 @@ $effect(() => {
 <style lang="scss">
 .filters-section {
   display: flex;
-  gap: 1rem;
+  gap: $space-lg;
   align-items: center;
-  padding: 1rem;
+  padding: $space-lg;
   background: $color-surface-1;
   border-radius: $radius-md;
   border: 1px solid $color-border;
@@ -169,12 +169,12 @@ $effect(() => {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
 
     .search-input {
       flex: 1;
-      padding: 0.5rem 0.75rem;
-      font-size: 0.9rem;
+      padding: $space-sm $space-md;
+      font-size: $font-sm;
 
       &:focus {
         outline: none;
@@ -182,7 +182,7 @@ $effect(() => {
       }
 
       &::placeholder {
-        color: var(--placeholder);
+        color: $color-text-muted;
       }
     }
 
@@ -197,13 +197,13 @@ $effect(() => {
         align-items: center;
         justify-content: center;
         min-width: 2.5rem;
-        padding: 0.5rem;
+        padding: $space-sm;
         background: transparent;
         border: none;
         border-right: 1px solid $color-border;
-        color: var(--placeholder);
+        color: $color-text-muted;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: all $motion-md $motion-ease-in-out;
 
         &:last-child {
           border-right: none;
@@ -228,7 +228,7 @@ $effect(() => {
 
   .filter-controls {
     display: flex;
-    gap: 1rem;
+    gap: $space-lg;
     align-items: center;
 
     .log-level-dropdown {
@@ -237,13 +237,13 @@ $effect(() => {
       .dropdown-trigger {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 0.75rem;
+        gap: $space-sm;
+        padding: $space-sm $space-md;
         background: $color-surface-3;
         border: 1px solid $color-border;
         border-radius: $radius-sm;
         color: $color-text;
-        font-size: 0.9rem;
+        font-size: $font-sm;
         font-weight: 500;
         cursor: pointer;
         white-space: nowrap;
@@ -256,31 +256,31 @@ $effect(() => {
 
       .dropdown-menu {
         position: absolute;
-        top: calc(100% + 0.25rem);
+        top: calc(100% + $space-xs);
         right: 0;
         min-width: 180px;
         background: $color-surface-1;
         border: 1px solid $color-border;
         border-radius: $radius-md;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-        z-index: 1000;
+        box-shadow: $shadows-4;
+        z-index: $layout-z-modal;
         overflow: hidden;
 
         .dropdown-header {
-          padding: 0.75rem;
+          padding: $space-md;
           background: $color-surface-2;
           border-bottom: 1px solid $color-border;
-          color: var(--placeholder);
-          font-size: 0.85rem;
+          color: $color-text-muted;
+          font-size: $font-sm;
           font-weight: 600;
         }
 
         .dropdown-item {
           display: flex;
           align-items: center;
-          gap: 0.5rem;
-          padding: 0.5rem 0.75rem;
-          font-size: 0.9rem;
+          gap: $space-sm;
+          padding: $space-sm $space-md;
+          font-size: $font-sm;
           cursor: pointer;
 
           &:hover {
@@ -304,8 +304,8 @@ $effect(() => {
     .checkbox-label {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      font-size: 0.9rem;
+      gap: $space-sm;
+      font-size: $font-sm;
       cursor: pointer;
 
       input[type="checkbox"] {

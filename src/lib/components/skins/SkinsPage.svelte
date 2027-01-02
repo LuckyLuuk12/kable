@@ -176,7 +176,7 @@ function dismissError(): void {
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   white-space: nowrap;
   cursor: pointer;
 
@@ -204,7 +204,7 @@ function dismissError(): void {
   border: 1px solid $color-border-muted;
   border-radius: $radius-md;
   color: $color-text-muted;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
   font-variant-numeric: tabular-nums;
 }
 
@@ -217,7 +217,7 @@ function dismissError(): void {
   max-width: 220px;
   overflow: hidden;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -235,7 +235,7 @@ function dismissError(): void {
   background: transparent;
   color: $color-text;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   white-space: nowrap;
   cursor: pointer;
 
@@ -272,7 +272,7 @@ function dismissError(): void {
   border-radius: $radius-md;
   background: $color-error-muted;
   color: $color-error;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 
   > span {
     flex: 1;

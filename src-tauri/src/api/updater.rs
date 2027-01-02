@@ -1,4 +1,5 @@
 use crate::features::updater;
+use crate::system::activity;
 
 #[tauri::command]
 #[specta::specta]
@@ -9,13 +10,13 @@ pub async fn check_launcher_updates(include_prerelease: bool) -> Result<Option<a
 #[tauri::command]
 #[specta::specta]
 pub async fn install_launcher_update(include_prerelease: bool) -> Result<(), String> {
-    updater::install_update(include_prerelease).await
+    activity::run("Updating Kable", updater::install_update(include_prerelease)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn download_launcher_update(include_prerelease: bool) -> Result<String, String> {
-    updater::download_update(include_prerelease).await
+    activity::run("Downloading Kable update", updater::download_update(include_prerelease)).await
 }
 
 #[tauri::command]

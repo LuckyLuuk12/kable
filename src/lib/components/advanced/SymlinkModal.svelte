@@ -222,12 +222,12 @@ async function submit(): Promise<void> {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: $layout-z-modal;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: $space-lg;
-  background: rgb(0 0 0 / 60%);
+  background: $color-overlay;
 }
 
 .modal {
@@ -240,10 +240,10 @@ async function submit(): Promise<void> {
   overflow-y: auto;
   padding: $space-lg;
   border: 1px solid $color-border;
-  border-radius: 8px;
+  border-radius: $radius-lg;
   background: $color-background;
   color: $color-text;
-  box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+  box-shadow: $shadows-5;
 }
 
 .modal-header {
@@ -254,14 +254,14 @@ async function submit(): Promise<void> {
 
   h2 {
     margin: 0;
-    font-size: 1.1rem;
+    font-size: $font-lg;
     font-weight: 600;
   }
 
   p {
     margin: $space-xs 0 0;
     color: $color-text-muted;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 }
 
@@ -272,10 +272,10 @@ async function submit(): Promise<void> {
   height: 32px;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: $radius-md;
   background: transparent;
   color: $color-text-muted;
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -302,7 +302,7 @@ form {
 
   label {
     color: $color-text;
-    font-size: 0.875rem;
+    font-size: $font-sm;
     font-weight: 500;
   }
 }
@@ -320,12 +320,12 @@ form {
     box-sizing: border-box;
     padding: $space-sm $space-md;
     border: 1px solid $color-border;
-    border-radius: 4px;
+    border-radius: $radius-md;
     outline: none;
     background: $color-surface-2;
     color: $color-text;
     font: inherit;
-    font-size: 0.875rem;
+    font-size: $font-sm;
 
     &:focus {
       border-color: $color-focus;
@@ -345,14 +345,14 @@ form {
   justify-content: center;
   width: 40px;
   border: 1px solid $color-border;
-  border-radius: 4px;
+  border-radius: $radius-md;
   background: $color-surface-2;
   color: $color-text-muted;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     border-color: $color-accent;
@@ -374,14 +374,14 @@ form {
 .field-hint {
   margin: 0;
   color: $color-text-muted;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 }
 
 .validation-error {
   margin: 0;
   color: $color-error;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   overflow-wrap: anywhere;
 }
 
@@ -397,9 +397,9 @@ form {
 .secondary-button {
   padding: $space-sm $space-md;
   border: 1px solid $color-border;
-  border-radius: 4px;
+  border-radius: $radius-md;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   cursor: pointer;
 
   &:disabled {
@@ -416,7 +416,7 @@ form {
 .primary-button {
   border-color: $color-accent;
   background: $color-accent;
-  color: white;
+  color: $color-text;
 }
 
 .secondary-button {

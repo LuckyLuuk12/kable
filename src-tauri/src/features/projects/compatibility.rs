@@ -16,12 +16,14 @@ use api_types::projects::{
 use futures::stream::{self, StreamExt, TryStreamExt};
 
 use crate::features::profiles::management::{get_profile, modify_current_profile};
+use crate::features::projects::catalog::{self, Requirements};
 use crate::features::projects::management::{
-    add_project, cleanup_unreferenced_project_files, fetch_project_from_modrinth, folder_for_project_type, get_installed_project,
+    add_project, cleanup_unreferenced_project_files, folder_for_project_type, get_installed_file, list_installed_files,
+    InstalledProjectMetadata,
 };
 use crate::features::projects::smart::{normalize_loader, sort_newest_first};
-use crate::integrations::modrinth::ferinth_client::get_version_data;
-use crate::system::activity;
+use crate::integrations::modrinth::ferinth_client::CONCURRENT_REQUESTS;
+use crate::system::{activity, net};
 use crate::Logger;
 
 mod metadata;
@@ -31,12 +33,6 @@ pub(crate) mod versions;
 use metadata::{ModMetadata, Rule, RuleKind};
 use solver::{CandidateRef, PackageSpec, Problem};
 use versions::matches_any;
-
-/// Simultaneous requests to Modrinth.
-const CONCURRENT_REQUESTS: usize = 8;
-
-/// Simultaneous mod downloads when applying a suggested set.
-const CONCURRENT_DOWNLOADS: usize = 4;
 
 /// How often newly read versions may change the outcome. After this, only versions that have been
 /// read are considered, so the suggestion is always valid but might not be the newest possible.
@@ -102,8 +98,10 @@ pub async fn apply_compatibility_changes(profile: KableProfile, changes: Vec<Com
     activity::plan(downloads.len(), 0);
 
     let results: Vec<Result<KableProject, String>> = stream::iter(downloads)
-        .map(|(project_id, version_id)| async move { add_project(fetch_project_from_modrinth(project_id).await?, Some(&version_id)).await })
-        .buffer_unordered(CONCURRENT_DOWNLOADS)
+        .map(|(project_id, version_id)| async move {
+            add_project(catalog::get_project_with_version(&project_id, &version_id).await?, Some(&version_id)).await
+        })
+        .buffer_unordered(net::max_downloads())
         .collect()
         .await;
 
@@ -221,6 +219,18 @@ impl Environment {
         }
     }
 
+    /// The same as [`Self::supports`], for asking Modrinth.
+    fn requirements(&self) -> Requirements {
+        let own = normalize_loader(&self.loader.to_string());
+        let also = match own.as_str() {
+            "quilt" => Some("fabric"),
+            "neoforge" if self.minecraft.as_deref() == Some("1.20.1") => Some("forge"),
+            _ => None,
+        };
+
+        Requirements { loaders: std::iter::once(own).chain(also.map(str::to_string)).collect(), minecraft_version: self.minecraft.clone() }
+    }
+
     /// Whether Modrinth lists `version` for this game version and loader.
     fn supports(&self, version: &ProjectVersion) -> bool {
         let game_matches = self.minecraft.as_ref().is_none_or(|minecraft| version.game_versions.contains(minecraft));
@@ -307,6 +317,30 @@ struct Finding {
 /// Chosen candidate per package.
 type Selection = [Option<usize>];
 
+/// Loads an installed mod with its installed version and all versions that the profile can use.
+async fn load_installed(
+    file: InstalledProjectMetadata,
+    enabled: bool,
+    requirements: &Requirements,
+) -> Result<Option<KableProject>, String> {
+    let filename = file.filename.clone();
+    let Some(mut installed) = catalog::restore_projects(vec![file], catalog::Freshness::Cached).await.pop() else {
+        return Ok(None);
+    };
+
+    match catalog::get_project_for(&installed.project.project_id, requirements).await {
+        Ok(project) => {
+            let others = project.versions.into_iter().filter(|version| version.id != installed.version_id);
+            installed.project.versions.extend(others);
+        }
+        // Without its versions, every alternative would seem to be missing and the advice would be to disable the mod.
+        Err(error) if enabled => return Err(format!("Couldn't check {filename}: {error}")),
+        Err(error) => Logger::debug_global(&format!("Couldn't load the versions of {filename}: {error}"), None),
+    }
+
+    Ok(Some(installed))
+}
+
 struct Resolver {
     environment: Environment,
     packages: Vec<Package>,
@@ -331,18 +365,34 @@ impl Resolver {
         let folder = folder_for_project_type(ProjectType::Mod).await?;
         let loader = resolver.environment.loader;
 
+        activity::phase("Loading mods");
+
+        // Loads the details of all mods at once, which are then known below.
+        let installed = list_installed_files(profile, ProjectType::Mod).await?;
+        catalog::restore_projects(installed, catalog::Freshness::Cached).await;
+
+        let requirements = &resolver.environment.requirements();
+
+        activity::phase("Reading mods");
+        activity::plan(files.len(), 0);
+
         let loaded: Vec<(String, bool, Option<KableProject>, Rules)> = stream::iter(files)
             .map(|(filename, enabled)| {
                 let path = folder.join(&filename);
 
                 async move {
-                    let project = get_installed_project(ProjectType::Mod, &filename).await?;
+                    let project = match get_installed_file(ProjectType::Mod, &filename).await? {
+                        Some(file) => load_installed(file, enabled, requirements).await?,
+                        None => None,
+                    };
                     let rules = tokio::task::spawn_blocking(move || match path.exists() {
                         true => metadata::read_local(&path, loader).map_or_else(unreadable, Rules::Read),
                         false => Rules::Unread,
                     })
                     .await
                     .map_err(|error| format!("Reading mod metadata was interrupted: {error}"))?;
+
+                    activity::done();
 
                     Ok::<_, String>((filename, enabled, project, rules))
                 }
@@ -352,11 +402,6 @@ impl Resolver {
             .await?;
 
         for (filename, enabled, project, rules) in loaded {
-            // Without its versions, every alternative would seem to be missing and the advice would be to disable the mod.
-            if enabled && project.as_ref().is_some_and(|project| project.project.versions.is_empty()) {
-                return Err(format!("Couldn't check {filename}: its versions couldn't be loaded from Modrinth"));
-            }
-
             resolver.add_installed(filename, enabled, project, rules);
         }
 
@@ -455,7 +500,9 @@ impl Resolver {
 
     /// Finds the best compatible set, reading the jars of the versions it wants to use.
     async fn solve(&mut self) -> Result<Vec<Option<usize>>, String> {
-        for _ in 0..MAX_ROUNDS {
+        for round in 0..MAX_ROUNDS {
+            activity::phase("Finding versions that work together");
+
             self.add_missing_dependencies().await;
 
             let solution = self.run_solver(true).await?;
@@ -468,6 +515,12 @@ impl Resolver {
 
             if unread.is_empty() {
                 return Ok(solution);
+            }
+
+            // Nearly all newer versions are read in the first round, the others only correct its outcome.
+            if round == 0 {
+                activity::phase("Reading newer versions");
+                activity::plan(unread.len(), 0);
             }
 
             self.read_rules(unread).await;
@@ -501,6 +554,8 @@ impl Resolver {
                     Some((url, size)) => metadata::fetch_remote(url, size, loader).await.map_or_else(unreadable, Rules::Read),
                     None => Rules::Unreadable,
                 };
+
+                activity::done();
 
                 (candidate, rules)
             })
@@ -562,10 +617,8 @@ impl Resolver {
             self.expanded.extend(incomplete);
 
             // A dependency that can't be looked up only means the versions needing it aren't used.
-            match get_version_data(version_ids).await {
-                Ok(versions) => project_ids.extend(versions.into_iter().map(|version| version.project_id)),
-                Err(error) => Logger::warn_global(&error, None),
-            }
+            let (versions, _) = catalog::get_versions(version_ids).await;
+            project_ids.extend(versions.into_values().map(|version| version.project_id));
 
             project_ids.sort();
             project_ids.dedup();
@@ -575,8 +628,12 @@ impl Resolver {
                 return;
             }
 
-            let projects: Vec<Result<Project, String>> =
-                stream::iter(project_ids).map(fetch_project_from_modrinth).buffered(CONCURRENT_REQUESTS).collect().await;
+            let requirements = &self.environment.requirements();
+            let projects: Vec<Result<Project, String>> = stream::iter(project_ids)
+                .map(|project_id| async move { catalog::get_project_for(&project_id, requirements).await })
+                .buffered(CONCURRENT_REQUESTS)
+                .collect()
+                .await;
             let first_new = self.packages.len();
 
             for project in projects {

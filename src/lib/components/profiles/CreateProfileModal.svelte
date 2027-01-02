@@ -2,7 +2,7 @@
 import { Icon, Image, app, clickSound, error, successSound, type CreateProfileRequest, type LoaderKind, type ProfileSource, type ProfileVersion } from "#lib";
 import { MODAL_CONTEXT, type ModalContext } from "#lib/utils/modal.js";
 import { open } from "@tauri-apps/plugin-dialog";
-import { getContext } from "svelte";
+import { getContext, onDestroy, onMount } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
 type SourceKind = "profile" | "zip" | "mrpack";
@@ -20,6 +20,9 @@ const LOADER_ORDER: LoaderKind[] = ["fabric", "iris_fabric", "quilt", "vanilla",
 
 const ROW_HEIGHT = 36;
 const VIRTUALIZATION_OVERSCAN = 8;
+
+/** Pauses between the attempts to load the versions. */
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 let selectedLoader = $state<LoaderKind>("fabric");
 let selectedVersionId = $state("");
@@ -41,29 +44,55 @@ let versionListHeight = $state(360);
 let scrollTop = $state(0);
 
 let isLoading = $state(false);
+let isRetrying = $state(false);
+let isClosed = false;
 
 const availableVersions = $derived(app.launcherService.versions ?? []);
 const availableProfiles = $derived(app.profilesService.profiles);
 
-$effect(() => {
+onMount(() => {
   if (availableVersions.length === 0) {
-    loadVersions();
+    void loadVersions();
   }
 });
 
-async function loadVersions() {
-  if (isLoading) return;
+onDestroy(() => {
+  isClosed = true;
+});
 
+/**
+ * Loads the versions, and closes the window when that keeps failing, as nothing can be created without them.
+ */
+async function loadVersions(): Promise<void> {
   isLoading = true;
-  errorMessage = null;
 
-  try {
-    await app.launcherService.loadVersions();
-  } catch (e) {
-    errorMessage = e instanceof Error ? e.message : "Failed to load versions.";
-  } finally {
-    isLoading = false;
+  for (const delay of [0, ...RETRY_DELAYS_MS]) {
+    if (delay > 0) {
+      isRetrying = true;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+
+    if (isClosed) return;
+
+    try {
+      // Forced, because an empty list would be remembered.
+      const versions = await app.launcherService.loadVersions(delay > 0);
+
+      if (versions.length > 0) {
+        isLoading = false;
+        return;
+      }
+
+      error("No Minecraft versions were returned");
+    } catch (err) {
+      error("Failed to load the Minecraft versions:", err);
+    }
   }
+
+  if (isClosed) return;
+
+  app.notificationService.error("The Minecraft versions couldn't be loaded. Check your connection and try again.");
+  modal.dismiss();
 }
 
 const loaderOptions = $derived.by(() => {
@@ -460,12 +489,9 @@ function cancel() {
         {:else}
           <div class="no-results">
             {#if isLoading}
-              Loading Minecraft versions...
+              {isRetrying ? "Loading Minecraft versions failed, trying again..." : "Loading Minecraft versions..."}
             {:else}
               No versions found{searchQuery ? ` matching "${searchQuery}"` : ""}.
-              {#if availableVersions.length === 0}
-                <button type="button" class="inline-retry" onclick={loadVersions} disabled={isLoading}> Retry </button>
-              {/if}
             {/if}
           </div>
         {/if}
@@ -743,20 +769,20 @@ function cancel() {
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
-  padding: 1.25rem 1.5rem 1rem;
+  padding: $space-lg $space-xl $space-lg;
   background: $color-surface-1;
   color: $color-text;
   border: 1px solid $color-border;
   border-radius: $radius-lg;
-  box-shadow: 0 0.75rem 3rem rgba(0, 0, 0, 0.35);
+  box-shadow: $shadows-5;
 
   .modal-header {
     display: flex;
     flex: 0 0 auto;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: $space-lg;
+    margin-bottom: $space-lg;
 
     .header-copy {
       min-width: 0;
@@ -765,14 +791,14 @@ function cancel() {
     h2 {
       margin: 0;
       color: $color-text;
-      font-size: 1.35rem;
+      font-size: $font-xl;
     }
 
     p {
-      margin: 0.35rem 0 0;
+      margin: $space-xs 0 0;
       color: $color-text-muted;
-      font-size: 0.85rem;
-      line-height: 1.45;
+      font-size: $font-sm;
+      line-height: $font-line-normal;
     }
 
     .close-button {
@@ -805,9 +831,9 @@ function cancel() {
     display: flex;
     flex: 0 0 auto;
     align-items: flex-start;
-    gap: 0.5rem;
-    margin-bottom: 0.75rem;
-    padding: 0.65rem 0.85rem;
+    gap: $space-sm;
+    margin-bottom: $space-md;
+    padding: $space-md $space-md;
     border-radius: $radius-lg;
     background: color-mix(in srgb, $color-error 15%, transparent);
     color: $color-error;
@@ -815,7 +841,7 @@ function cancel() {
 
     :global(svg) {
       flex: 0 0 auto;
-      margin-top: 0.1rem;
+      margin-top: $space-2xs;
     }
   }
 
@@ -824,7 +850,7 @@ function cancel() {
     flex: 1 1 auto;
     grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
     grid-template-rows: minmax(0, 1fr) auto;
-    gap: 1rem 1.25rem;
+    gap: $space-lg $space-lg;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -833,14 +859,14 @@ function cancel() {
   .form-column {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: $space-lg;
     min-width: 0;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    padding: 0 0.35rem 0.5rem 0;
+    padding: 0 $space-xs $space-sm 0;
 
     > .section {
       flex: 0 0 auto;
@@ -857,49 +883,49 @@ function cancel() {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 0.65rem;
+    gap: $space-md;
+    margin-bottom: $space-md;
   }
 
   .section-label {
     margin: 0;
     color: $color-text-muted;
-    font-size: 0.9rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 
   .section-caption {
     color: $color-text-muted;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     text-align: right;
   }
 
   .section-help {
-    margin: 0.3rem 0 0;
+    margin: $space-xs 0 0;
     color: $color-text-muted;
-    font-size: 0.8rem;
-    line-height: 1.45;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
 
   .loader-select-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 
   .loader-button {
     display: flex;
     flex: 0 1 auto;
     align-items: center;
-    gap: 0.45rem;
+    gap: $space-sm;
     min-height: 2.65rem;
-    padding: 0.5rem 0.7rem;
+    padding: $space-sm $space-md;
     border: 2px solid transparent;
     border-radius: $radius-lg;
     cursor: pointer;
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color $motion-sm,
+      box-shadow $motion-sm;
 
     &.selected {
       border-color: $color-accent;
@@ -920,7 +946,7 @@ function cancel() {
     }
 
     .loader-label {
-      font-size: 0.82rem;
+      font-size: $font-sm;
       font-weight: 500;
       white-space: nowrap;
     }
@@ -934,7 +960,7 @@ function cancel() {
   .metadata-input {
     width: 100%;
     box-sizing: border-box;
-    padding: 0.65rem 0.75rem;
+    padding: $space-md $space-md;
     border: 1px solid $color-border;
     border-radius: $radius-lg;
     background: $color-surface-2;
@@ -957,8 +983,8 @@ function cancel() {
   }
 
   .version-search {
-    margin-bottom: 0.5rem;
-    font-size: 0.9rem;
+    margin-bottom: $space-sm;
+    font-size: $font-sm;
   }
 
   .version-list {
@@ -991,16 +1017,16 @@ function cancel() {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: $space-sm;
     width: 100%;
     height: 36px;
-    padding: 0 0.75rem;
+    padding: 0 $space-md;
     border: none;
     border-bottom: 1px solid color-mix(in srgb, $color-border 50%, transparent);
     background: transparent;
     color: $color-text;
     text-align: left;
-    font-size: 0.88rem;
+    font-size: $font-sm;
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -1027,38 +1053,28 @@ function cancel() {
   .version-count {
     display: flex;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-top: 0.4rem;
+    gap: $space-sm;
+    margin-top: $space-sm;
     color: $color-text-muted;
-    font-size: 0.75rem;
+    font-size: $font-xs;
   }
 
   .no-results {
-    padding: 1.5rem 1rem;
+    padding: $space-xl $space-lg;
     border: 1px solid $color-border;
     border-radius: $radius-lg;
     background: $color-surface-2;
     color: $color-text-muted;
     text-align: center;
-    font-size: 0.85rem;
-  }
-
-  .inline-retry {
-    display: inline;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: $color-accent;
-    cursor: pointer;
-    text-decoration: underline;
+    font-size: $font-sm;
   }
 
   .update-projects-toggle {
     display: flex;
     align-items: flex-start;
-    gap: 0.65rem;
-    margin-top: 0.25rem;
-    padding: 0.8rem;
+    gap: $space-md;
+    margin-top: $space-xs;
+    padding: $space-md;
     border: 1px solid $color-border;
     border-radius: $radius-lg;
     background: $color-surface-2;
@@ -1068,7 +1084,7 @@ function cancel() {
       flex: 0 0 auto;
       width: 1rem;
       height: 1rem;
-      margin: 0.15rem 0 0;
+      margin: $space-2xs 0 0;
       accent-color: $color-accent;
       cursor: pointer;
 
@@ -1080,20 +1096,20 @@ function cancel() {
     .update-projects-content {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: $space-xs;
       min-width: 0;
     }
 
     .update-projects-title {
       color: $color-text;
-      font-size: 0.75rem;
+      font-size: $font-xs;
       font-weight: 600;
     }
 
     .update-projects-description {
       color: $color-text-muted;
-      font-size: 0.65rem;
-      line-height: 1.45;
+      font-size: $font-2xs;
+      line-height: $font-line-normal;
     }
 
     &:has(input:disabled) {
@@ -1112,11 +1128,11 @@ function cancel() {
 
   .source-count {
     flex: 0 0 auto;
-    padding: 0.25rem 0.5rem;
-    border-radius: 999px;
+    padding: $space-xs $space-sm;
+    border-radius: $radius-round;
     background: $color-surface-2;
     color: $color-text-muted;
-    font-size: 0.72rem;
+    font-size: $font-xs;
     white-space: nowrap;
   }
 
@@ -1124,8 +1140,8 @@ function cancel() {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
-    padding: 1.5rem 1rem;
+    gap: $space-sm;
+    padding: $space-xl $space-lg;
     border: 1px dashed $color-border;
     border-radius: $radius-lg;
     background: color-mix(in srgb, $color-surface-2 55%, transparent);
@@ -1140,15 +1156,15 @@ function cancel() {
     p {
       max-width: 28rem;
       margin: 0;
-      font-size: 0.82rem;
-      line-height: 1.5;
+      font-size: $font-sm;
+      line-height: $font-line-normal;
     }
   }
 
   .source-list {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: $space-md;
   }
 
   .source-card {
@@ -1162,8 +1178,8 @@ function cancel() {
   .source-card-header {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
-    padding: 0.6rem 0.7rem;
+    gap: $space-md;
+    padding: $space-sm $space-md;
     border-bottom: 1px solid $color-border;
   }
 
@@ -1177,7 +1193,7 @@ function cancel() {
     border-radius: $radius-lg;
     background: color-mix(in srgb, $color-accent 15%, transparent);
     color: $color-accent;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 700;
   }
 
@@ -1188,20 +1204,20 @@ function cancel() {
 
   .source-title {
     color: $color-text;
-    font-size: 0.86rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 
   .source-subtitle {
-    margin-top: 0.15rem;
+    margin-top: $space-2xs;
     color: $color-text-muted;
-    font-size: 0.72rem;
+    font-size: $font-xs;
   }
 
   .source-controls {
     display: flex;
     flex-shrink: 0;
-    gap: 0.1rem;
+    gap: $space-2xs;
   }
 
   .icon-button {
@@ -1243,13 +1259,13 @@ function cancel() {
   .source-card-content {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: $space-sm;
     min-width: 0;
-    padding: 0.75rem;
+    padding: $space-md;
 
     label {
       color: $color-text;
-      font-size: 0.8rem;
+      font-size: $font-xs;
       font-weight: 500;
     }
   }
@@ -1258,13 +1274,13 @@ function cancel() {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding: 0.6rem 0.7rem;
+    padding: $space-sm $space-md;
     border: 1px solid $color-border;
     border-radius: $radius-lg;
     background: $color-surface-1;
     color: $color-text;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: $font-sm;
 
     &:focus {
       outline: none;
@@ -1278,36 +1294,36 @@ function cancel() {
   }
 
   .source-description {
-    margin: 0.2rem 0 0;
+    margin: $space-xs 0 0;
     color: $color-text-muted;
-    font-size: 0.77rem;
-    line-height: 1.45;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
     overflow-wrap: anywhere;
   }
 
   .field-error {
     color: $color-error;
-    font-size: 0.78rem;
+    font-size: $font-xs;
   }
 
   .file-picker {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: $space-sm;
     min-width: 0;
 
     .file-name {
       flex: 1;
       min-width: 0;
       overflow: hidden;
-      padding: 0.6rem 0.7rem;
+      padding: $space-sm $space-md;
       border: 1px solid $color-border;
       border-radius: $radius-lg;
       background: $color-surface-1;
       color: $color-text-muted;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 0.8rem;
+      font-size: $font-xs;
 
       &.file-selected {
         color: $color-text;
@@ -1322,44 +1338,44 @@ function cancel() {
   .add-source-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    margin-top: 0.75rem;
-    padding: 0.8rem;
+    gap: $space-sm;
+    margin-top: $space-md;
+    padding: $space-md;
     border: 1px dashed $color-border;
     border-radius: $radius-lg;
   }
 
   .add-source-label {
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
   .add-source-buttons {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: $space-sm;
   }
 
   .metadata-section {
-    padding-top: 1rem;
+    padding-top: $space-lg;
     border-top: 1px solid $color-border;
   }
 
   .metadata-help {
-    margin-bottom: 0.8rem;
+    margin-bottom: $space-md;
   }
 
   .metadata-fields {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0.75rem;
+    gap: $space-md;
   }
 
   .metadata-field {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: $space-xs;
     min-width: 0;
 
     &:last-child {
@@ -1368,13 +1384,13 @@ function cancel() {
 
     label {
       color: $color-text;
-      font-size: 0.8rem;
+      font-size: $font-xs;
       font-weight: 500;
     }
   }
 
   .metadata-input {
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 
   .metadata-textarea {
@@ -1387,9 +1403,9 @@ function cancel() {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: $space-lg;
     min-width: 0;
-    padding-top: 0.85rem;
+    padding-top: $space-md;
     border-top: 1px solid $color-border;
     background: $color-surface-1;
   }
@@ -1398,10 +1414,10 @@ function cancel() {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
     min-width: 0;
     color: $color-text-muted;
-    font-size: 0.78rem;
+    font-size: $font-xs;
   }
 
   .summary-version {
@@ -1413,20 +1429,20 @@ function cancel() {
     display: flex;
     flex: 0 0 auto;
     justify-content: flex-end;
-    gap: 0.65rem;
+    gap: $space-md;
   }
 
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    padding: 0.6rem 0.9rem;
+    gap: $space-sm;
+    padding: $space-sm $space-lg;
     border: none;
     border-radius: $radius-lg;
     cursor: pointer;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     white-space: nowrap;
 
     &:disabled {
@@ -1457,16 +1473,16 @@ function cancel() {
   @media (max-width: 900px) {
     width: 94vw;
     max-height: 92vh;
-    padding: 1rem;
+    padding: $space-lg;
 
     form {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-      gap: 0.75rem;
+      gap: $space-md;
     }
 
     .form-column {
-      padding-right: 0.25rem;
+      padding-right: $space-xs;
     }
 
     .version-list {
@@ -1474,54 +1490,54 @@ function cancel() {
     }
 
     .actions {
-      gap: 0.5rem;
+      gap: $space-sm;
     }
 
     .actions-summary {
-      font-size: 0.72rem;
+      font-size: $font-xs;
     }
   }
 
   @media (max-width: 560px) {
     width: 96vw;
     max-height: 94vh;
-    padding: 0.75rem;
+    padding: $space-md;
 
     .modal-header h2 {
-      font-size: 1.15rem;
+      font-size: $font-lg;
     }
 
     .modal-header p {
-      font-size: 0.78rem;
+      font-size: $font-xs;
     }
 
     form {
-      gap: 0.65rem;
+      gap: $space-md;
     }
 
     .form-column {
-      gap: 1rem;
+      gap: $space-lg;
     }
 
     .loader-select-row {
-      gap: 0.4rem;
+      gap: $space-sm;
     }
 
     .loader-button {
-      padding: 0.45rem 0.55rem;
+      padding: $space-sm $space-sm;
 
       .loader-label {
-        font-size: 0.75rem;
+        font-size: $font-xs;
       }
     }
 
     .source-card-header {
-      gap: 0.4rem;
-      padding: 0.5rem;
+      gap: $space-sm;
+      padding: $space-sm;
     }
 
     .source-subtitle {
-      font-size: 0.68rem;
+      font-size: $font-2xs;
     }
 
     .source-controls {
@@ -1569,8 +1585,8 @@ function cancel() {
     }
 
     .btn {
-      padding-inline: 0.6rem;
-      font-size: 0.8rem;
+      padding-inline: $space-sm;
+      font-size: $font-xs;
     }
   }
 }

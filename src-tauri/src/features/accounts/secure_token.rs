@@ -13,6 +13,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tokio::sync::OnceCell;
 
+use crate::constants::KABLE_DIR_NAME;
+
 const KEY_FILENAME: &str = "token.key";
 const NONCE_SIZE: usize = 12;
 const KEY_SIZE: usize = 32;
@@ -31,29 +33,54 @@ async fn key() -> Result<&'static KeyBytes, String> {
     .await
 }
 
+/// The place of the key in the keyring. Development builds have their own folder, and so their own key.
+fn keyring_entry() -> keyring::Result<Entry> {
+    // Tests never touch the real keyring. This one forgets everything, like a platform without a keyring.
+    #[cfg(test)]
+    keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
+
+    Entry::new("kable", &format!("{KEY_FILENAME} {KABLE_DIR_NAME}"))
+}
+
+fn read_keyring() -> keyring::Result<Option<KeyBytes>> {
+    match keyring_entry()?.get_password() {
+        Ok(stored) => Ok(decode_key(&stored)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Saves the key, and reads it back separately to be sure that it's still there after a restart.
+fn save_to_keyring(key: &KeyBytes) -> bool {
+    let is_set = keyring_entry().and_then(|entry| entry.set_password(&STANDARD.encode(key))).is_ok();
+
+    is_set && matches!(read_keyring(), Ok(Some(stored)) if stored == *key)
+}
+
 fn get_or_create_key() -> Result<KeyBytes, String> {
     let path: PathBuf = crate::system::fs::launcher_dir()?.join(KEY_FILENAME);
     let file_key = read_key_file(&path)?;
 
-    let entry = match Entry::new("kable", KEY_FILENAME) {
-        Ok(entry) => entry,
-        Err(_) => return file_key.map_or_else(|| create_key_file(&path), Ok),
+    // A keyring that can't be read now may still have the key, so that is never a reason to replace it.
+    let is_readable = match read_keyring() {
+        Ok(Some(key)) => {
+            // Older versions always saved a copy next to the encrypted tokens.
+            if file_key == Some(key) {
+                remove_key_file(&path);
+            }
+
+            return Ok(key);
+        }
+        Ok(None) => true,
+        Err(error) => {
+            crate::Logger::warn(&format!("The keyring can't be used, so the token key is kept in a file: {error}"), None);
+            false
+        }
     };
 
-    if let Some(key) = entry.get_password().ok().and_then(|stored| decode_key(&stored)) {
-        // Older versions always saved a copy next to the encrypted tokens.
-        if file_key == Some(key) {
-            remove_key_file(&path);
-        }
-
-        return Ok(key);
-    }
-
     let key = file_key.unwrap_or_else(random_key);
-    let is_stored =
-        entry.set_password(&STANDARD.encode(key)).is_ok() && entry.get_password().ok().and_then(|stored| decode_key(&stored)) == Some(key);
 
-    if is_stored {
+    if is_readable && save_to_keyring(&key) {
         if file_key.is_some() {
             remove_key_file(&path);
         }
@@ -80,12 +107,6 @@ fn read_key_file(path: &Path) -> Result<Option<KeyBytes>, String> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("Failed to read the token key {}: {error}", path.display())),
     }
-}
-
-fn create_key_file(path: &Path) -> Result<KeyBytes, String> {
-    let key = random_key();
-    write_key_file(path, &key)?;
-    Ok(key)
 }
 
 fn write_key_file(path: &Path, key: &KeyBytes) -> Result<(), String> {
@@ -140,4 +161,16 @@ pub async fn decrypt_token(data: &str) -> Result<String, String> {
     let ciphertext = &combined[NONCE_SIZE..];
     let plaintext = cipher.decrypt(nonce, ciphertext).map_err(|e| format!("Decrypt error: {:?}", e))?;
     String::from_utf8(plaintext).map_err(|e| format!("UTF8 error: {}", e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_survives_a_restart_without_a_keyring() {
+        let key = get_or_create_key().expect("a key can be created");
+
+        assert_eq!(get_or_create_key(), Ok(key));
+    }
 }

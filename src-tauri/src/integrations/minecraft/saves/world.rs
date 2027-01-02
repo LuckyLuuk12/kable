@@ -1,5 +1,5 @@
 use super::{advancements, datapack, dimension, level, player, statistics};
-use crate::system::fs::mc_dir;
+use crate::system::{activity, fs::mc_dir};
 use crate::Logger;
 use api_types::worlds::{World, WorldSummary};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -16,7 +16,13 @@ pub async fn load_worlds() -> Result<Vec<WorldSummary>, String> {
     let entries = crate::system::fs::read_dir(&saves_dir).await?;
     let mut worlds = Vec::new();
 
+    activity::phase("Loading worlds");
+    activity::plan(entries.len(), 0);
+
     for path in entries {
+        // Counted before it's read, so that every way out of this round counts.
+        activity::done();
+
         if !crate::system::fs::is_dir(&path).await? {
             continue;
         }

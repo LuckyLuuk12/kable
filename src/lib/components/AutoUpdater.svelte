@@ -186,26 +186,26 @@ async function handleInstallDownloaded() {
 
 <style lang="scss">
 .updater-section {
-  background: var(--card);
-  border-radius: 0.5rem;
-  padding: 1.5rem;
-  margin-bottom: 1rem;
+  background: $color-surface-1;
+  border-radius: $radius-lg;
+  padding: $space-xl;
+  margin-bottom: $space-lg;
 }
 
 .section-header {
-  margin-bottom: 1rem;
+  margin-bottom: $space-lg;
 
   h3 {
-    margin: 0 0 0.5rem 0;
-    color: var(--text);
-    font-size: 1.125rem;
+    margin: 0 0 $space-sm 0;
+    color: $color-text;
+    font-size: $font-lg;
     font-weight: 600;
   }
 
   p {
     margin: 0;
-    color: var(--text-muted);
-    font-size: 0.875rem;
+    color: $color-text-muted;
+    font-size: $font-sm;
   }
 
   .version {
@@ -217,23 +217,23 @@ async function handleInstallDownloaded() {
 .update-controls {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: $space-lg;
 }
 
 .check-button {
   background: $color-accent;
-  color: white;
+  color: $color-text;
   border: none;
-  border-radius: 0.375rem;
-  padding: 0.75rem 1.5rem;
-  font-size: 0.875rem;
+  border-radius: $radius-md;
+  padding: $space-md $space-xl;
+  font-size: $font-sm;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all $motion-md $motion-ease-in-out;
   align-self: flex-start;
 
   &:hover:not(:disabled) {
-    background: var(--primary-hover, #{"color-mix(in srgb, $color-accent 90%, black)"});
+    background: $color-accent-hover;
   }
 
   &:disabled {
@@ -243,41 +243,41 @@ async function handleInstallDownloaded() {
 }
 
 .update-available {
-  background: var(--container);
+  background: $color-surface-2;
   border: 2px solid $color-accent;
-  border-radius: 0.5rem;
-  padding: 1rem;
+  border-radius: $radius-lg;
+  padding: $space-lg;
 
   h4 {
-    margin: 0 0 0.75rem 0;
+    margin: 0 0 $space-md 0;
     color: $color-accent;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 600;
   }
 }
 
 .update-notes {
-  margin-bottom: 1rem;
+  margin-bottom: $space-lg;
 
   p {
-    margin: 0 0 0.5rem 0;
-    color: var(--text);
-    font-size: 0.875rem;
+    margin: 0 0 $space-sm 0;
+    color: $color-text;
+    font-size: $font-sm;
     font-weight: 500;
   }
 
   .notes-content {
-    background: var(--card);
-    border-radius: 0.375rem;
-    padding: 0.75rem;
-    color: var(--text-muted);
-    font-size: 0.875rem;
-    line-height: 1.5;
+    background: $color-surface-1;
+    border-radius: $radius-md;
+    padding: $space-md;
+    color: $color-text-muted;
+    font-size: $font-sm;
+    line-height: $font-line-normal;
     overflow-y: auto;
 
     &.markdown-content {
       :global(p) {
-        margin: 0.5rem 0;
+        margin: $space-sm 0;
 
         &:first-child {
           margin-top: 0;
@@ -291,7 +291,7 @@ async function handleInstallDownloaded() {
       :global(a) {
         color: $color-accent;
         text-decoration: underline;
-        transition: opacity 0.15s;
+        transition: opacity $motion-sm;
 
         &:hover {
           opacity: 0.8;
@@ -299,7 +299,7 @@ async function handleInstallDownloaded() {
       }
 
       :global(strong) {
-        color: var(--text);
+        color: $color-text;
         font-weight: 600;
       }
 
@@ -308,26 +308,26 @@ async function handleInstallDownloaded() {
       }
 
       :global(code) {
-        background: var(--container);
-        padding: 0.125rem 0.375rem;
-        border-radius: 0.25rem;
-        font-family: "Courier New", monospace;
+        background: $color-surface-2;
+        padding: $space-2xs $space-xs;
+        border-radius: $radius-md;
+        font-family: $font-mono;
         font-size: 0.85em;
         color: $color-accent;
       }
 
       :global(pre) {
-        background: var(--container);
-        border-radius: 0.375rem;
-        padding: 0.75rem;
+        background: $color-surface-2;
+        border-radius: $radius-md;
+        padding: $space-md;
         overflow-x: auto;
-        margin: 0.5rem 0;
+        margin: $space-sm 0;
       }
 
       :global(pre code) {
         background: none;
         padding: 0;
-        font-size: 0.875rem;
+        font-size: $font-sm;
       }
 
       :global(h1),
@@ -336,8 +336,8 @@ async function handleInstallDownloaded() {
       :global(h4),
       :global(h5),
       :global(h6) {
-        color: var(--text);
-        margin: 0.75rem 0 0.5rem 0;
+        color: $color-text;
+        margin: $space-md 0 $space-sm 0;
         font-weight: 600;
 
         &:first-child {
@@ -346,27 +346,27 @@ async function handleInstallDownloaded() {
       }
 
       :global(h1) {
-        font-size: 1.25rem;
+        font-size: $font-xl;
       }
 
       :global(h2) {
-        font-size: 1.1rem;
+        font-size: $font-lg;
       }
 
       :global(h3) {
-        font-size: 1rem;
+        font-size: $font-md;
       }
 
       :global(h4),
       :global(h5),
       :global(h6) {
-        font-size: 0.95rem;
+        font-size: $font-md;
       }
 
       :global(ul),
       :global(ol) {
-        margin: 0.5rem 0;
-        padding-left: 1.5rem;
+        margin: $space-sm 0;
+        padding-left: $space-xl;
 
         &:first-child {
           margin-top: 0;
@@ -378,45 +378,45 @@ async function handleInstallDownloaded() {
       }
 
       :global(li) {
-        margin: 0.25rem 0;
+        margin: $space-xs 0;
       }
 
       :global(blockquote) {
         border-left: 3px solid $color-accent;
-        padding-left: 0.75rem;
-        margin: 0.5rem 0;
-        color: var(--text-muted);
+        padding-left: $space-md;
+        margin: $space-sm 0;
+        color: $color-text-muted;
         font-style: italic;
       }
 
       :global(hr) {
         border: none;
-        border-top: 1px solid var(--border);
-        margin: 0.75rem 0;
+        border-top: 1px solid $color-border;
+        margin: $space-md 0;
       }
 
       :global(img) {
         max-width: 100%;
         height: auto;
-        border-radius: 0.375rem;
-        margin: 0.5rem 0;
+        border-radius: $radius-md;
+        margin: $space-sm 0;
       }
 
       :global(table) {
         width: 100%;
         border-collapse: collapse;
-        margin: 0.5rem 0;
+        margin: $space-sm 0;
       }
 
       :global(table th),
       :global(table td) {
-        padding: 0.5rem;
-        border: 1px solid var(--border);
+        padding: $space-sm;
+        border: 1px solid $color-border;
         text-align: left;
       }
 
       :global(table th) {
-        background: var(--container);
+        background: $color-surface-2;
         font-weight: 600;
       }
     }
@@ -425,50 +425,50 @@ async function handleInstallDownloaded() {
 
 .update-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: $space-sm;
   align-items: center;
   flex-wrap: wrap;
 }
 
 .download-button {
   background: $color-accent;
-  color: white;
+  color: $color-text;
   border: none;
-  border-radius: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.85rem;
+  border-radius: $radius-md;
+  padding: $space-sm $space-lg;
+  font-size: $font-sm;
   cursor: pointer;
 }
 
 .install-downloaded-button {
-  background: var(--accent);
-  color: white;
+  background: $color-accent;
+  color: $color-text;
   border: none;
-  border-radius: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.85rem;
+  border-radius: $radius-md;
+  padding: $space-sm $space-lg;
+  font-size: $font-sm;
   cursor: pointer;
 }
 
 .small-version {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-left: 0.5rem;
+  font-size: $font-xs;
+  color: $color-text-muted;
+  margin-left: $space-sm;
 }
 
 .install-button {
-  background: var(--status-success);
-  color: var(--text-white);
+  background: $color-success;
+  color: $color-text;
   border: none;
-  border-radius: 0.375rem;
-  padding: 0.75rem 1.5rem;
-  font-size: 0.875rem;
+  border-radius: $radius-md;
+  padding: $space-md $space-xl;
+  font-size: $font-sm;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all $motion-md $motion-ease-in-out;
 
   &:hover:not(:disabled) {
-    background: var(--status-success-hover);
+    background: color-mix(in srgb, $color-success 85%, $color-text);
   }
 
   &:disabled {
@@ -478,20 +478,20 @@ async function handleInstallDownloaded() {
 }
 
 .up-to-date {
-  color: var(--status-success);
-  font-size: 0.875rem;
+  color: $color-success;
+  font-size: $font-sm;
   font-weight: 500;
   margin: 0;
-  padding: 0.5rem 0;
+  padding: $space-sm 0;
 }
 
 .error {
-  background: var(--status-error-bg);
-  border: 1px solid var(--status-error);
-  border-radius: 0.375rem;
-  padding: 0.75rem;
-  color: var(--status-error);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  background: $color-error-muted;
+  border: 1px solid $color-error;
+  border-radius: $radius-md;
+  padding: $space-md;
+  color: $color-error;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 }
 </style>

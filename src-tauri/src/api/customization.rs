@@ -3,6 +3,7 @@ use crate::features::customization::images;
 use crate::features::customization::settings;
 use crate::features::customization::sounds;
 use crate::features::customization::themes;
+use crate::system::activity;
 
 use api_types::icons::IconTemplate;
 use api_types::settings::{CategorizedLauncherSettings, CssTheme};
@@ -43,6 +44,7 @@ pub async fn resolve_image_path(key: String) -> Result<String, String> {
 pub async fn get_settings() -> Result<CategorizedLauncherSettings, String> {
     let settings = settings::load_settings().await?;
     crate::Logger::update_log_config(&settings);
+    crate::system::net::apply_settings(&settings.network);
     Ok(settings)
 }
 
@@ -50,6 +52,7 @@ pub async fn get_settings() -> Result<CategorizedLauncherSettings, String> {
 #[specta::specta]
 pub async fn set_settings(settings: CategorizedLauncherSettings) -> Result<(), String> {
     crate::Logger::update_log_config(&settings);
+    crate::system::net::apply_settings(&settings.network);
     settings::save_settings(settings).await
 }
 
@@ -74,7 +77,7 @@ pub async fn load_soundpack_file(pack: String, file: String) -> Result<Vec<u8>, 
 #[tauri::command]
 #[specta::specta]
 pub async fn import_soundpack_zip(path: String) -> Result<String, String> {
-    sounds::import_soundpack_zip(path).await
+    activity::run("Importing sound pack", sounds::import_soundpack_zip(path)).await
 }
 
 #[tauri::command]

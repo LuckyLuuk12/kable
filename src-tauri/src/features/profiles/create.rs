@@ -77,7 +77,7 @@ async fn discard_profile(profile_id: &str) {
     let saved = load_profiles().await.is_ok_and(|profiles| profiles.iter().any(|profile| profile.id == profile_id));
 
     if saved {
-        if let Err(error) = super::management::delete_profile(profile_id).await {
+        if let Err(error) = super::management::remove_profile(profile_id).await {
             Logger::warn_global(&format!("Failed to remove incomplete profile {profile_id}: {error}"), None);
         }
     }
@@ -141,6 +141,7 @@ async fn build_profile(request: CreateProfileRequest, target_profile_id: &str) -
         apply_version_override(&mut profile, &version_id, versions, update_projects).await?;
     }
 
+    super::personal::clean_copy(&mut profile).await;
     apply_metadata_overrides(&mut profile, metadata);
 
     Logger::debug(
@@ -563,6 +564,27 @@ mod tests {
         assert_eq!(copy.metadata.name, "Copy");
         assert_ne!(copy.id, original.id);
         assert!(profiles.iter().any(|profile| profile.id == copy.id));
+    }
+
+    #[tokio::test]
+    async fn copies_start_without_the_statistics_of_the_original() {
+        let mut original = test_profile("create-played");
+        original.metadata.total_time_played_ms = 3_600_000;
+        original.metadata.times_launched = 5;
+        let original = management::save_profile(original).await.expect("the profile can be saved");
+        let source = ProfileSource::ExistingProfile { profile_id: original.id.clone() };
+
+        // Another test checks that there is no profile with the default name.
+        let mut request = request(vec![source.clone(), source]);
+        request.metadata.name = Some("Played copy".to_string());
+
+        let copy = create_profile(request).await.expect("the source exists");
+        let saved_copy = management::get_profile(&copy.id).await.expect("the copy is saved");
+        let saved_original = management::get_profile(&original.id).await.expect("the original is still there");
+
+        assert_eq!((saved_copy.metadata.total_time_played_ms, saved_copy.metadata.times_launched), (0, 0));
+        assert!(saved_copy.metadata.last_used > original.metadata.last_used);
+        assert_eq!((saved_original.metadata.total_time_played_ms, saved_original.metadata.times_launched), (3_600_000, 5));
     }
 
     #[tokio::test]

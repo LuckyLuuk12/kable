@@ -199,25 +199,25 @@ function setUnlimited(field: keyof NetworkSettings) {
 <style lang="scss">
 .settings-tab {
   width: 100%;
-  margin-bottom: 2rem;
-  padding: 2rem 2.5rem;
+  margin-bottom: $space-2xl;
+  padding: $space-2xl $space-2xl;
 
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: $space-xl;
 
   background: $color-surface-1;
   border: 1px solid $color-border-muted;
   border-radius: $radius-2xl;
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.12);
+  box-shadow: $shadows-2;
 }
 
 .settings-tab h2 {
-  margin: 0 0 0.25rem;
+  margin: 0 0 $space-xs;
 
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: $font-tracking-wide;
 
   background: linear-gradient(to right, $color-accent, $color-accent-secondary);
   color: transparent;
@@ -234,9 +234,9 @@ form {
 .setting-item {
   display: flex;
   align-items: center;
-  gap: 2rem;
+  gap: $space-2xl;
 
-  padding: 1.25rem 0;
+  padding: $space-lg 0;
 
   border-bottom: 1px solid $color-border-muted;
 }
@@ -251,13 +251,13 @@ form {
 
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: $space-xs;
 }
 
 .setting-info label {
   margin: 0;
 
-  font-size: 1.08rem;
+  font-size: $font-lg;
   font-weight: 500;
   color: $color-text;
 }
@@ -265,24 +265,24 @@ form {
 .setting-description {
   margin: 0;
 
-  font-size: 0.95rem;
-  line-height: 1.4;
+  font-size: $font-md;
+  line-height: $font-line-normal;
   color: $color-text-muted;
 }
 
 .setting-control {
-  flex: 1 1 22rem;
-  min-width: 18rem;
+  flex: 1 1 $layout-container-2;
+  min-width: $layout-container-1;
 
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .slider-control {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
   min-width: 0;
 }
 
@@ -292,7 +292,7 @@ form {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 
   width: 100%;
   min-width: 0;
@@ -302,7 +302,7 @@ form {
 .request-rate-layout {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 
   width: 100%;
   min-width: 0;
@@ -327,9 +327,9 @@ input[type="text"] {
   min-width: 7rem;
   height: 2.25rem;
 
-  padding: 0 0.75rem;
+  padding: 0 $space-md;
 
-  font-size: 0.95rem;
+  font-size: $font-md;
   line-height: 1;
 
   color: $color-text;
@@ -339,9 +339,9 @@ input[type="text"] {
   border-radius: $radius-md;
 
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    background 0.2s ease;
+    border-color $motion-md $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out,
+    background $motion-md $motion-ease-in-out;
 
   &:hover {
     border-color: $color-accent-muted;
@@ -370,7 +370,7 @@ input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
 
-  border-radius: 999px;
+  border-radius: $radius-round;
 
   background: linear-gradient(to right, $color-accent 0%, $color-accent var(--range-progress), $color-surface-3 var(--range-progress), $color-surface-3 100%);
 
@@ -382,7 +382,7 @@ input[type="range"] {
 
 input[type="range"]::-webkit-slider-runnable-track {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: transparent;
 }
 
@@ -393,7 +393,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 1rem;
   height: 1rem;
 
-  margin-top: -0.325rem;
+  margin-top: calc(-1 * $space-xs);
 
   border: 2px solid $color-surface-1;
   border-radius: 50%;
@@ -402,8 +402,8 @@ input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 0 1px $color-accent;
 
   transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
+    transform $motion-sm $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 }
 
 input[type="range"]:hover::-webkit-slider-thumb {
@@ -424,13 +424,13 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
 
 input[type="range"]::-moz-range-track {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: $color-surface-3;
 }
 
 input[type="range"]::-moz-range-progress {
   height: 0.35rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: $color-accent;
 }
 
@@ -445,8 +445,8 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 1px $color-accent;
 
   transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease;
+    transform $motion-sm $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 }
 
 input[type="range"]:hover::-moz-range-thumb {
@@ -475,9 +475,9 @@ button[type="button"] {
   flex: 0 0 auto;
 
   height: 2.25rem;
-  padding: 0 1rem;
+  padding: 0 $space-lg;
 
-  font-size: 0.95rem;
+  font-size: $font-md;
   font-weight: 500;
   line-height: 1;
 
@@ -490,10 +490,10 @@ button[type="button"] {
   cursor: pointer;
 
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.15s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover {
     color: $color-accent;
@@ -517,20 +517,20 @@ button[type="button"] {
 .toggle-switch {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 /* Responsive */
 
 @media (max-width: 700px) {
   .settings-tab {
-    padding: 1.5rem;
+    padding: $space-xl;
   }
 
   .setting-item {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.75rem;
+    gap: $space-md;
   }
 
   .setting-info {

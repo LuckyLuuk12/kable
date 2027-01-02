@@ -6,4 +6,6 @@ pub mod loader_version;
 pub mod management;
 pub mod merge;
 pub mod minimalize;
+pub mod personal;
 pub mod shortcut;
+pub mod statistics;

@@ -588,7 +588,7 @@ $effect(() => {
     color: $color-text;
 
     font: inherit;
-    font-size: 0.85rem;
+    font-size: $font-sm;
 
     &::placeholder {
       color: $color-placeholder;
@@ -652,7 +652,7 @@ $effect(() => {
   color: $color-text;
 
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 
   cursor: pointer;
 
@@ -707,9 +707,9 @@ $effect(() => {
 .filter-sidebar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 280px;
+  flex: 0 0 $layout-container-1;
 
-  width: 280px;
+  width: $layout-container-1;
   min-height: 0;
 
   border: 1px solid $color-border;
@@ -735,7 +735,7 @@ $effect(() => {
     margin: 0;
 
     color: $color-text;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 }
@@ -808,11 +808,11 @@ $effect(() => {
 
     color: $color-text;
 
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-weight: 600;
 
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: $font-tracking-wide;
 
     cursor: pointer;
     user-select: none;
@@ -843,7 +843,7 @@ $effect(() => {
   display: flex;
   flex-direction: column;
 
-  gap: 2px;
+  gap: $space-2xs;
 
   padding: $space-sm;
 }
@@ -859,13 +859,13 @@ $effect(() => {
   gap: $space-md;
   min-height: 32px;
 
-  padding: 2px $space-xs;
+  padding: $space-2xs $space-xs;
 
   border-radius: $radius-sm;
 
   transition:
-    background 100ms ease,
-    padding 100ms ease;
+    background $motion-xs $motion-ease-in-out,
+    padding $motion-xs $motion-ease-in-out;
 
   > span {
     min-width: 0;
@@ -873,7 +873,7 @@ $effect(() => {
     overflow: hidden;
 
     color: $color-text;
-    font-size: 0.8rem;
+    font-size: $font-xs;
 
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -894,7 +894,7 @@ $effect(() => {
 .filter-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 3px;
+  gap: $space-2xs;
 }
 
 .filter-action {
@@ -908,10 +908,10 @@ $effect(() => {
   cursor: pointer;
 
   transition:
-    border-color 100ms ease,
-    background 100ms ease,
-    color 100ms ease,
-    transform 100ms ease;
+    border-color $motion-xs $motion-ease-in-out,
+    background $motion-xs $motion-ease-in-out,
+    color $motion-xs $motion-ease-in-out,
+    transform $motion-xs $motion-ease-in-out;
 
   &:hover {
     transform: translateY(-1px);
@@ -928,13 +928,13 @@ $effect(() => {
   &.include {
     &:hover {
       border-color: $color-success;
-      background: rgba(34, 197, 94, 0.14);
+      background: color-mix(in srgb, $color-success 14%, transparent);
       color: $color-success;
     }
 
     &.include-active {
       border-color: $color-success;
-      background: rgba(34, 197, 94, 0.2);
+      background: color-mix(in srgb, $color-success 20%, transparent);
       color: $color-success;
     }
   }
@@ -945,13 +945,13 @@ $effect(() => {
   &.exclude {
     &:hover {
       border-color: $color-error;
-      background: rgba(239, 68, 68, 0.14);
+      background: color-mix(in srgb, $color-error 14%, transparent);
       color: $color-error;
     }
 
     &.exclude-active {
       border-color: $color-error;
-      background: rgba(239, 68, 68, 0.2);
+      background: color-mix(in srgb, $color-error 20%, transparent);
       color: $color-error;
     }
   }
@@ -961,20 +961,20 @@ $effect(() => {
   padding: $space-md;
 
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .error {
   margin: $space-md;
   padding: $space-md;
 
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  border: 1px solid color-mix(in srgb, $color-error 35%, transparent);
   border-radius: $radius-md;
 
-  background: rgba(239, 68, 68, 0.08);
+  background: color-mix(in srgb, $color-error 8%, transparent);
   color: $color-error;
 
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 @media (max-width: 900px) {

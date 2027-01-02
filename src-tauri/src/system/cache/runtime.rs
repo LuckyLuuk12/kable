@@ -389,6 +389,73 @@ where
     get_or_compute(root, parent, args, ttl_secs, offline_fallback, compute).await
 }
 
+/// A cached value that was read without computing it when missing.
+#[derive(Debug, Clone)]
+pub struct StoredEntry<T> {
+    pub value: T,
+    pub is_expired: bool,
+}
+
+/// Where an entry of [`read_entry`] and [`store_entry`] is. The name keeps entries of different types apart.
+fn entry_path(parent: &str, name: &str, args: &impl Serialize) -> Result<PathBuf, String> {
+    validate_namespace(parent)?;
+
+    let root = cache_root().map_err(|e| format!("Failed to get cache root: {e}"))?;
+
+    Ok(root.join(parent).join(format!("{}.bin", hash_args(&(name, args)))))
+}
+
+/// Reads an entry of [`store_entry`], even when it's expired.
+///
+/// Unlike [`get_or_compute`] this leaves missing entries to the caller, which can request them together.
+pub async fn read_entry<T: DeserializeOwned>(parent: &str, name: &str, args: &impl Serialize) -> Option<StoredEntry<T>> {
+    let path = entry_path(parent, name, args).inspect_err(|error| log_cache_warning(error)).ok()?;
+
+    read_entry_at(&path).await
+}
+
+async fn read_entry_at<T: DeserializeOwned>(path: &Path) -> Option<StoredEntry<T>> {
+    let memory_key = cache_key(path);
+    let _operation_guard = operation_lock().read().await;
+
+    let (raw, is_in_memory) = match memory_cache().get(&memory_key).await {
+        Some(raw) => (raw, true),
+        None => (read_cache_file(path).await.ok()?, false),
+    };
+
+    let entry = match decode_entry::<T>(&raw) {
+        Ok(Decoded::Valid(value)) => StoredEntry { value, is_expired: false },
+        Ok(Decoded::Expired(value)) => StoredEntry { value, is_expired: true },
+        Ok(Decoded::Outdated) => return None,
+        Err(error) => {
+            log_cache_warning(&format!("Invalid cache entry {}: {error}", path.display()));
+            return None;
+        }
+    };
+
+    if !is_in_memory {
+        insert_memory_cache(memory_key, raw).await;
+    }
+
+    Some(entry)
+}
+
+/// Saves a value for [`read_entry`]. Like all caching this is best-effort.
+pub async fn store_entry<T: Serialize>(parent: &str, name: &str, args: &impl Serialize, value: &T, ttl_secs: Option<u64>) {
+    match entry_path(parent, name, args) {
+        Ok(path) => store_entry_at(&path, value, ttl_secs).await,
+        Err(error) => log_cache_warning(&error),
+    }
+}
+
+async fn store_entry_at<T: Serialize>(path: &Path, value: &T, ttl_secs: Option<u64>) {
+    let _operation_guard = operation_lock().read().await;
+
+    if let Some(bytes) = persist_cache_entry(path, value, ttl_secs).await {
+        insert_memory_cache(cache_key(path), bytes).await;
+    }
+}
+
 /// Invalidates a single cached entry.
 pub async fn invalidate<T: Serialize>(parent: &str, fn_name: &str, args: &T) -> Result<(), String> {
     validate_namespace(parent)?;
@@ -598,6 +665,32 @@ mod tests {
     async fn invalidate_matching(part: &'static str) {
         let _guard = operation_lock().write().await;
         mark_stale(|key| key.contains(part));
+    }
+
+    #[tokio::test]
+    async fn stored_entries_are_read_even_when_expired() {
+        let root = test_root("stored");
+        let (kept, expired) = (root.join("kept.bin"), root.join("expired.bin"));
+
+        assert!(read_entry_at::<u32>(&kept).await.is_none());
+
+        store_entry_at(&kept, &1_u32, None).await;
+
+        let old = CacheEntry::new(2_u32, Some(1), 0);
+        let bytes = bincode::serde::encode_to_vec(&old, bincode::config::standard()).expect("the entry can be encoded");
+        tokio::fs::write(&expired, bytes).await.expect("the entry can be written");
+
+        memory_cache().invalidate(&cache_key(&kept)).await;
+
+        for source in ["disk", "memory"] {
+            let kept = read_entry_at::<u32>(&kept).await.expect("the entry was stored");
+            let expired = read_entry_at::<u32>(&expired).await.expect("expired entries are still returned");
+
+            assert_eq!((kept.value, kept.is_expired), (1, false), "from {source}");
+            assert_eq!((expired.value, expired.is_expired), (2, true), "from {source}");
+        }
+
+        tokio::fs::remove_dir_all(&root).await.expect("the test folder can be removed");
     }
 
     #[tokio::test]

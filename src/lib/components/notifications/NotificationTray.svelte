@@ -140,9 +140,9 @@ function formatTime(date: Date): string {
   border: none;
   color: $color-text;
   cursor: pointer;
-  padding: 0.5rem;
+  padding: $space-sm;
   border-radius: $radius-md;
-  transition: all 0.2s ease;
+  transition: all $motion-md $motion-ease-in-out;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -155,14 +155,14 @@ function formatTime(date: Date): string {
 
 .notification-badge {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
+  top: $space-xs;
+  right: $space-xs;
   background: $color-error;
   color: $color-text;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 700;
-  padding: 0.125rem 0.35rem;
-  border-radius: 999px;
+  padding: $space-2xs $space-xs;
+  border-radius: $radius-round;
   min-width: 1rem;
   text-align: center;
   line-height: 1;
@@ -170,17 +170,17 @@ function formatTime(date: Date): string {
 
 .tray-dropdown {
   position: absolute;
-  top: calc(100% + 0.5rem);
+  top: calc(100% + $space-sm);
   right: 0;
-  width: 360px;
+  width: $layout-container-2;
   max-height: 500px;
   background: $color-surface-3;
   border: 1px solid $color-border;
   border-radius: $radius-md;
-  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.2);
+  box-shadow: $shadows-5;
   display: flex;
   flex-direction: column;
-  animation: dropdownSlide 0.2s ease-out;
+  animation: dropdownSlide $motion-md $motion-ease-out;
   z-index: 10001;
 }
 
@@ -188,12 +188,12 @@ function formatTime(date: Date): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.25rem;
+  padding: $space-lg $space-lg;
   border-bottom: 1px solid $color-border;
 
   h3 {
     margin: 0;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 600;
     color: $color-text;
   }
@@ -201,28 +201,28 @@ function formatTime(date: Date): string {
   .header-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 
   .help-btn,
   .clear-btn {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: $space-xs;
     background: transparent;
     border: none;
-    font-size: 0.875rem;
+    font-size: $font-sm;
     cursor: pointer;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--border-radius-small);
-    transition: all 0.15s;
+    padding: $space-xs $space-sm;
+    border-radius: $radius-sm;
+    transition: all $motion-sm;
   }
 
   .help-btn {
     color: $color-accent;
 
     &:hover {
-      background: color-mix(in srgb, $color-accent, 10%, transparent);
+      background: color-mix(in srgb, $color-accent 10%, transparent);
       color: $color-accent;
     }
   }
@@ -231,7 +231,7 @@ function formatTime(date: Date): string {
     color: $color-text-muted;
 
     &:hover {
-      background: color-mix(in srgb, var(--red), 10%, transparent);
+      background: color-mix(in srgb, $color-error 10%, transparent);
       color: $color-error;
     }
   }
@@ -240,7 +240,7 @@ function formatTime(date: Date): string {
 .tray-content {
   flex: 1;
   overflow-y: auto;
-  padding: 0.5rem;
+  padding: $space-sm;
   max-height: 400px;
 }
 
@@ -249,48 +249,48 @@ function formatTime(date: Date): string {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 3rem 1rem;
-  color: var(--placeholder);
-  gap: 0.5rem;
+  padding: $space-3xl $space-lg;
+  color: $color-text-muted;
+  gap: $space-sm;
 
   p {
     margin: 0;
-    font-size: 0.9rem;
+    font-size: $font-sm;
   }
 }
 
 .tray-item {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border-radius: var(--border-radius);
-  margin-bottom: 0.5rem;
-  transition: background 0.15s;
+  gap: $space-md;
+  padding: $space-md;
+  border-radius: $radius-md;
+  margin-bottom: $space-sm;
+  transition: background $motion-sm;
   border-left: 3px solid transparent;
 
   &:hover {
-    background: var(--button-hover);
+    background: $color-hover;
   }
 
   &.notification-success {
-    border-left-color: var(--green);
+    border-left-color: $color-success;
     .item-icon {
-      color: var(--green);
+      color: $color-success;
     }
   }
 
   &.notification-error {
-    border-left-color: var(--red);
+    border-left-color: $color-error;
     .item-icon {
-      color: var(--red);
+      color: $color-error;
     }
   }
 
   &.notification-warning {
-    border-left-color: var(--yellow);
+    border-left-color: $color-warning;
     .item-icon {
-      color: var(--yellow);
+      color: $color-warning;
     }
   }
 
@@ -307,7 +307,7 @@ function formatTime(date: Date): string {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 0.125rem;
+  margin-top: $space-2xs;
 }
 
 .item-content {
@@ -315,23 +315,23 @@ function formatTime(date: Date): string {
   min-width: 0;
 
   .item-message {
-    font-size: 0.875rem;
-    color: var(--text);
-    margin-bottom: 0.25rem;
+    font-size: $font-sm;
+    color: $color-text;
+    margin-bottom: $space-xs;
     word-wrap: break-word;
 
     :global(code) {
       background: $color-background;
-      padding: 0.125rem 0.25rem;
-      border-radius: 0.25rem;
-      font-family: monospace;
+      padding: $space-2xs $space-xs;
+      border-radius: $radius-md;
+      font-family: $font-mono;
       font-size: 0.85em;
     }
   }
 
   .item-time {
-    font-size: 0.75rem;
-    color: var(--placeholder);
+    font-size: $font-xs;
+    color: $color-text-muted;
   }
 }
 

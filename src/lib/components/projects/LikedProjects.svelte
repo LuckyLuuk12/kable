@@ -356,7 +356,7 @@ $effect(() => {
     background: transparent;
     color: $color-text;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: $font-sm;
 
     &::placeholder {
       color: $color-text-muted;
@@ -390,7 +390,7 @@ $effect(() => {
 
   label {
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
   }
 
   select {
@@ -401,7 +401,7 @@ $effect(() => {
     background: $color-surface-2;
     color: $color-text;
     font: inherit;
-    font-size: 0.8rem;
+    font-size: $font-xs;
     cursor: pointer;
 
     &:focus-visible {
@@ -448,7 +448,7 @@ $effect(() => {
   display: flex;
   align-items: center;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .projects-grid {
@@ -488,7 +488,7 @@ $effect(() => {
   align-items: center;
   gap: $space-xs;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .installed-label {
@@ -507,7 +507,7 @@ $effect(() => {
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -550,7 +550,7 @@ $effect(() => {
 .state-description {
   max-width: 420px;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   overflow-wrap: anywhere;
 }
 
@@ -562,7 +562,7 @@ $effect(() => {
   background: $color-surface-2;
   color: $color-text;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:hover {

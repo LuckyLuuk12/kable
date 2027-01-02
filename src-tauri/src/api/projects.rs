@@ -1,14 +1,15 @@
 use std::collections::HashMap;
+use std::future::Future;
 
 use api_types::{
     profiles::KableProfile,
     projects::{
         CompatibilityChange, CompatibilityReport, KableProject, ModrinthResults, ProfileProjects, Project, ProjectSearch, ProjectType,
-        ResolvedDependency, UpdateMap,
+        ProjectVersion, ResolvedDependency, UpdateMap,
     },
 };
 
-use crate::features::projects::{browser, compatibility, dependencies, liked, management};
+use crate::features::projects::{browser, catalog, compatibility, dependencies, liked, management, updates};
 use crate::system::activity;
 
 #[tauri::command]
@@ -48,13 +49,34 @@ pub async fn add_project_to_profile(profile: KableProfile, project: Project, ver
 #[tauri::command]
 #[specta::specta]
 pub async fn check_for_update(kable_profile: KableProfile, kable_project: KableProject) -> Result<Vec<UpdateMap>, String> {
-    management::check_for_update(kable_profile, kable_project).await
+    updates::check_for_update(kable_profile, kable_project).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn check_for_updates(profile: KableProfile, project_type: ProjectType) -> Result<Vec<UpdateMap>, String> {
-    management::check_for_updates(profile, project_type).await
+pub async fn check_for_updates(profile: KableProfile, project_type: ProjectType, force_refresh: bool) -> Result<Vec<UpdateMap>, String> {
+    let title = format!("Checking {} for updates", profile.metadata.name);
+    let check = updates::check_for_updates(profile, project_type, force_refresh.into());
+
+    run_if(force_refresh, title, check).await
+}
+
+/// Gets every version of a project, newest first. Projects in lists have only their installed version.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_project_versions(project_id: String) -> Result<Vec<ProjectVersion>, String> {
+    catalog::get_all_versions(project_id).await
+}
+
+/// Finds the newest version of a project that a profile can use.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_latest_compatible_version(
+    profile: KableProfile,
+    project_id: String,
+    project_type: ProjectType,
+) -> Result<Option<ProjectVersion>, String> {
+    updates::get_latest_compatible_version(&profile, &project_id, project_type).await
 }
 
 #[tauri::command]
@@ -74,7 +96,8 @@ pub async fn update_all_projects(profile: KableProfile, project_type: ProjectTyp
 #[tauri::command]
 #[specta::specta]
 pub async fn check_mod_compatibility(profile: KableProfile) -> Result<CompatibilityReport, String> {
-    compatibility::check_compatibility(profile).await
+    let title = format!("Validating mods of {}", profile.metadata.name);
+    activity::run(title, compatibility::check_compatibility(profile)).await
 }
 
 #[tauri::command]
@@ -121,13 +144,16 @@ pub async fn resolve_project_dependencies(
     project: Project,
     version_id: &str,
 ) -> Result<Vec<ResolvedDependency>, String> {
-    dependencies::resolve_project_dependencies(profile, project, version_id).await
+    let title = format!("Looking up what {} needs", project.title);
+    activity::run(title, dependencies::resolve_project_dependencies(profile, project, version_id)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_profile_projects_with_status(profile: KableProfile, force_refresh: bool) -> Result<ProfileProjects, String> {
-    management::list_profile_projects_with_status(profile, force_refresh).await
+    let title = format!("Refreshing projects of {}", profile.metadata.name);
+
+    run_if(force_refresh, title, management::list_profile_projects_with_status(profile, force_refresh)).await
 }
 
 #[tauri::command]
@@ -152,4 +178,13 @@ pub fn unlike_project(project_id: String, project_type: ProjectType) -> Result<b
 #[specta::specta]
 pub fn toggle_like(project_id: String, project_type: ProjectType) -> Result<bool, String> {
     liked::toggle_like(project_id, project_type)
+}
+
+/// Shows an operation as an activity if the user asked for it. Kable also does these by itself, in the background.
+async fn run_if<T>(is_requested: bool, title: String, operation: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    if is_requested {
+        activity::run(title, operation).await
+    } else {
+        operation.await
+    }
 }

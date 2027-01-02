@@ -1,20 +1,25 @@
-use crate::features::projects::smart::{is_version_compatible, latest_compatible_version, resolve_version_id};
-use crate::integrations::modrinth::ferinth_client::{download_project, get_project};
-use crate::system::{activity, fs};
+use crate::features::projects::catalog::{self, restore_projects, Freshness, Requirements};
+use crate::features::projects::smart::{is_version_compatible, resolve_version_id};
+use crate::features::projects::updates::check_for_updates;
+use crate::integrations::modrinth::ferinth_client::{download_project, CONCURRENT_REQUESTS};
+use crate::system::{activity, fs, net};
 use crate::Logger;
 
 use api_types::profiles::{KableProfile, KableProfileSettings};
-use api_types::projects::{ClientSide, KableProject, ProfileProjects, Project, ProjectType, ServerSide, UpdateMap};
+use api_types::projects::{KableProject, ProfileProjects, Project, ProjectType};
 
-use kable_macros::persistent_cache;
+use futures::stream::{self, StreamExt, TryStreamExt};
 use serde::{Deserialize, Serialize};
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-const SUPPORTED_PROJECT_TYPES: [ProjectType; 3] = [ProjectType::Mod, ProjectType::Resourcepack, ProjectType::Shader];
+pub(super) const SUPPORTED_PROJECT_TYPES: [ProjectType; 3] = [ProjectType::Mod, ProjectType::Resourcepack, ProjectType::Shader];
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Metadata files read at the same time.
+const CONCURRENT_READS: usize = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledProjectMetadata {
     pub project_id: String,
     pub project_type: ProjectType,
@@ -44,7 +49,7 @@ pub async fn list_all_projects() -> Result<HashMap<ProjectType, Vec<KableProject
     let mut all_projects = HashMap::new();
 
     for project_type in SUPPORTED_PROJECT_TYPES {
-        all_projects.insert(project_type, list_projects_for_type(project_type, None, false).await?);
+        all_projects.insert(project_type, list_projects_for_type(project_type).await?);
     }
 
     Ok(all_projects)
@@ -83,17 +88,9 @@ async fn find_profile_project_filenames(
     project_type: ProjectType,
     project_id: &str,
 ) -> Result<Vec<String>, String> {
-    let mut referenced_filenames = profile.settings.projects(project_type).enabled;
+    let files = list_installed_files(profile, project_type).await?;
 
-    referenced_filenames.extend(profile.settings.projects(project_type).disabled);
-
-    let installed_projects = list_projects_for_type(project_type, None, false).await?;
-
-    Ok(installed_projects
-        .into_iter()
-        .filter(|project| referenced_filenames.contains(&project.filename) && project.project.project_id == project_id)
-        .map(|project| project.filename)
-        .collect())
+    Ok(files.into_iter().filter(|file| file.project_id == project_id).map(|file| file.filename).collect())
 }
 
 pub(super) async fn cleanup_unreferenced_project_files(project_type: ProjectType, filenames: &[String]) -> Result<(), String> {
@@ -166,59 +163,6 @@ pub(crate) async fn read_installed_project_metadata(metadata_path: &Path) -> Res
     }
 }
 
-#[persistent_cache(parent = "installed_projects", ttl_secs = 302400, offline_fallback)]
-pub async fn fetch_project_from_modrinth(project_id: String) -> Result<Project, String> {
-    Logger::debug_global(format!("Fetching project {} from Modrinth (cache miss or expired)", project_id).as_str(), None);
-
-    get_project(&project_id).await
-}
-
-/// Restores the full project of an installed file.
-///
-/// When Modrinth can't provide it (offline, or the project was removed), the
-/// installed file is still listed, with the little that is known locally.
-async fn restore_kable_project(metadata: InstalledProjectMetadata) -> KableProject {
-    let project = match fetch_project_from_modrinth(metadata.project_id.clone()).await {
-        Ok(project) => project,
-        Err(error) => {
-            Logger::warn(&format!("Could not load project details of {}: {error}", metadata.filename), None);
-            unavailable_project(&metadata)
-        }
-    };
-
-    KableProject { project, version_id: metadata.version_id, filename: metadata.filename }
-}
-
-/// A project without details. Its `versions` are empty, so nothing can be
-/// concluded from it about compatibility or updates.
-fn unavailable_project(metadata: &InstalledProjectMetadata) -> Project {
-    Project {
-        slug: metadata.project_id.clone(),
-        title: metadata.filename.clone(),
-        description: "Project details are currently unavailable".to_string(),
-        categories: None,
-        client_side: ClientSide::Optional,
-        server_side: ServerSide::Optional,
-        project_type: metadata.project_type,
-        downloads: 0,
-        icon_url: None,
-        color: None,
-        thread_id: None,
-        monetization_status: None,
-        project_id: metadata.project_id.clone(),
-        author: String::new(),
-        display_categories: None,
-        versions: Vec::new(),
-        follows: 0,
-        date_created: String::new(),
-        date_modified: String::new(),
-        latest_version: None,
-        license: String::new(),
-        gallery: Vec::new(),
-        featured_gallery: None,
-    }
-}
-
 /// Lists the installed files of a profile from local data only.
 pub async fn list_profile_project_files(
     profile: &KableProfile,
@@ -227,152 +171,105 @@ pub async fn list_profile_project_files(
     let mut result = HashMap::new();
 
     for project_type in SUPPORTED_PROJECT_TYPES {
-        let folder = folder_for_project_type(project_type).await?;
-
-        // Sorted, so that errors and the resulting links are deterministic.
         let projects = profile.settings.projects(project_type);
         let filenames = if enabled { projects.enabled } else { projects.disabled };
 
-        let mut files = Vec::with_capacity(filenames.len());
-
-        for filename in filenames {
-            match read_installed_project_metadata(&folder.join(&filename).with_extension("json")).await? {
-                // Files such as `a.jar` and `a.zip` share one metadata file.
-                Some(metadata) if metadata.filename == filename => files.push(metadata),
-                _ => Logger::warn(&format!("Profile {} refers to {filename}, which is not installed", profile.metadata.name), None),
-            }
-        }
-
-        result.insert(project_type, files);
+        result.insert(project_type, read_installed_files(profile, project_type, filenames).await?);
     }
 
     Ok(result)
 }
 
-pub async fn get_installed_project(project_type: ProjectType, filename: &str) -> Result<Option<KableProject>, String> {
-    let type_dir = folder_for_project_type(project_type).await?;
-    let metadata_path = type_dir.join(filename).with_extension("json");
+/// Lists the enabled and disabled files of one project type in a profile, from local data only.
+pub(super) async fn list_installed_files(
+    profile: &KableProfile,
+    project_type: ProjectType,
+) -> Result<Vec<InstalledProjectMetadata>, String> {
+    let projects = profile.settings.projects(project_type);
+    let filenames = projects.enabled.into_iter().chain(projects.disabled).collect();
 
-    let Some(metadata) = read_installed_project_metadata(&metadata_path).await? else {
-        return Ok(None);
-    };
-
-    Ok(Some(restore_kable_project(metadata).await))
+    read_installed_files(profile, project_type, filenames).await
 }
 
-/// Read installed project metadata from a project type directory.
-///
-/// When `filenames` is provided, only matching installed filenames are
-/// restored. Cache invalidation is performed at most once per project ID
-/// during this invocation.
-async fn list_projects_for_type(
+/// Reads the metadata of files in the order of their names, so that errors and the resulting links are deterministic.
+async fn read_installed_files(
+    profile: &KableProfile,
     project_type: ProjectType,
-    filenames: Option<&BTreeSet<String>>,
-    force_refresh: bool,
-) -> Result<Vec<KableProject>, String> {
+    filenames: BTreeSet<String>,
+) -> Result<Vec<InstalledProjectMetadata>, String> {
+    let folder = folder_for_project_type(project_type).await?;
+
+    // Collected first, because the compiler can't prove that a stream with a borrowing closure is `Send`.
+    let reads: Vec<_> = filenames
+        .into_iter()
+        .map(|filename| {
+            let path = folder.join(&filename).with_extension("json");
+            async move { Ok::<_, String>((read_installed_project_metadata(&path).await?, filename)) }
+        })
+        .collect();
+    let files: Vec<(Option<InstalledProjectMetadata>, String)> = stream::iter(reads).buffered(CONCURRENT_READS).try_collect().await?;
+
+    Ok(files
+        .into_iter()
+        .filter_map(|(metadata, filename)| {
+            // Files such as `a.jar` and `a.zip` share one metadata file.
+            let metadata = metadata.filter(|metadata| metadata.filename == filename);
+
+            if metadata.is_none() {
+                Logger::warn(&format!("Profile {} refers to {filename}, which is not installed", profile.metadata.name), None);
+            }
+
+            metadata
+        })
+        .collect())
+}
+
+/// Reads what is known locally about an installed file.
+pub async fn get_installed_file(project_type: ProjectType, filename: &str) -> Result<Option<InstalledProjectMetadata>, String> {
+    let type_dir = folder_for_project_type(project_type).await?;
+
+    read_installed_project_metadata(&type_dir.join(filename).with_extension("json")).await
+}
+
+/// Lists the projects of a type that are installed in any profile.
+async fn list_projects_for_type(project_type: ProjectType) -> Result<Vec<KableProject>, String> {
     let type_dir = folder_for_project_type(project_type).await?;
 
     if !type_dir.exists() {
         return Ok(Vec::new());
     }
 
-    let mut projects = Vec::new();
-    let mut refreshed_project_ids = HashSet::new();
+    let mut files = Vec::new();
 
     for path in fs::read_dir(&type_dir).await? {
-        let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-
-        if !filename.ends_with(".json") {
-            continue;
+        if path.extension().is_some_and(|extension| extension == "json") {
+            files.extend(read_installed_project_metadata(&path).await?);
         }
-
-        let metadata_path = type_dir.join(filename);
-
-        let Some(metadata) = read_installed_project_metadata(&metadata_path).await? else {
-            continue;
-        };
-
-        if let Some(filenames) = filenames {
-            if !filenames.contains(&metadata.filename) {
-                continue;
-            }
-        }
-
-        if force_refresh && refreshed_project_ids.insert(metadata.project_id.clone()) {
-            let _ = crate::system::cache::invalidate("installed_projects", "fetch_project_from_modrinth", &(metadata.project_id.clone(),))
-                .await;
-        }
-
-        projects.push(restore_kable_project(metadata).await);
     }
 
-    Ok(projects)
+    Ok(restore_projects(files, Freshness::Cached).await)
 }
 
 /// Retrieve all enabled and disabled projects using an already-loaded profile.
 ///
-/// Each project type directory is scanned once. Projects are restored only
-/// once and then placed in the appropriate enabled/disabled collection.
-async fn list_profile_projects_with_profile(current_profile: &KableProfile, force_refresh: bool) -> Result<ProfileProjects, String> {
-    let mut result = ProfileProjects::default();
+/// The details of all project types are loaded together, so that they need as few requests as possible.
+async fn list_profile_projects_with_profile(current_profile: &KableProfile, freshness: Freshness) -> Result<ProfileProjects, String> {
+    let mut files = Vec::new();
 
     for project_type in SUPPORTED_PROJECT_TYPES {
+        files.push(list_installed_files(current_profile, project_type).await?);
+    }
+
+    let lengths: Vec<usize> = files.iter().map(Vec::len).collect();
+    let mut projects = restore_projects(files.into_iter().flatten().collect(), freshness).await.into_iter();
+    let mut result = ProfileProjects::default();
+
+    for (project_type, length) in SUPPORTED_PROJECT_TYPES.into_iter().zip(lengths) {
         let enabled_filenames = current_profile.settings.projects(project_type).enabled;
+        let (enabled, disabled) = projects.by_ref().take(length).partition(|project| enabled_filenames.contains(&project.filename));
 
-        let disabled_filenames = current_profile.settings.projects(project_type).disabled;
-
-        let mut referenced_filenames = enabled_filenames.clone();
-        referenced_filenames.extend(disabled_filenames.iter().cloned());
-
-        let mut enabled_projects = Vec::new();
-        let mut disabled_projects = Vec::new();
-        let mut refreshed_project_ids = HashSet::new();
-
-        let type_dir = folder_for_project_type(project_type).await?;
-
-        if type_dir.exists() {
-            for path in fs::read_dir(&type_dir).await? {
-                let Some(filename) = path.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-
-                if !filename.ends_with(".json") {
-                    continue;
-                }
-
-                let metadata_path = type_dir.join(filename);
-
-                let Some(metadata) = read_installed_project_metadata(&metadata_path).await? else {
-                    continue;
-                };
-
-                if !referenced_filenames.contains(&metadata.filename) {
-                    continue;
-                }
-
-                if force_refresh && refreshed_project_ids.insert(metadata.project_id.clone()) {
-                    let _ = crate::system::cache::invalidate(
-                        "installed_projects",
-                        "fetch_project_from_modrinth",
-                        &(metadata.project_id.clone(),),
-                    )
-                    .await;
-                }
-
-                let project = restore_kable_project(metadata).await;
-
-                if enabled_filenames.contains(&project.filename) {
-                    enabled_projects.push(project);
-                } else if disabled_filenames.contains(&project.filename) {
-                    disabled_projects.push(project);
-                }
-            }
-        }
-
-        result.enabled.insert(project_type, enabled_projects);
-        result.disabled.insert(project_type, disabled_projects);
+        result.enabled.insert(project_type, enabled);
+        result.disabled.insert(project_type, disabled);
     }
 
     Ok(result)
@@ -385,7 +282,7 @@ async fn list_profile_projects_with_profile(current_profile: &KableProfile, forc
 pub async fn list_profile_projects_with_status(profile: KableProfile, force_refresh: bool) -> Result<ProfileProjects, String> {
     let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
 
-    list_profile_projects_with_profile(&current_profile, force_refresh).await
+    list_profile_projects_with_profile(&current_profile, force_refresh.into()).await
 }
 
 /// Retrieve projects using an already-loaded profile.
@@ -396,15 +293,14 @@ async fn list_profile_projects_from_profile(
     enabled: bool,
     force_refresh: bool,
 ) -> Result<HashMap<ProjectType, Vec<KableProject>>, String> {
-    let all_projects = list_profile_projects_with_profile(current_profile, force_refresh).await?;
+    let all_projects = list_profile_projects_with_profile(current_profile, force_refresh.into()).await?;
 
     Ok(if enabled { all_projects.enabled } else { all_projects.disabled })
 }
 
 /// List installed projects for a profile.
 ///
-/// Set `force_refresh` to invalidate the cached Modrinth project metadata
-/// before retrieving the projects.
+/// Set `force_refresh` to get the project details from Modrinth again.
 pub async fn list_profile_projects(
     profile: KableProfile,
     enabled: bool,
@@ -415,12 +311,22 @@ pub async fn list_profile_projects(
     list_profile_projects_from_profile(&current_profile, enabled, force_refresh).await
 }
 
-async fn load_project_metadata(kable_project: &KableProject) -> Result<Project, String> {
-    fetch_project_from_modrinth(kable_project.project.project_id.clone()).await
+/// Gets a project from Modrinth with the requested version, or with all versions that a profile can use.
+async fn get_project_to_install(
+    profile: &KableProfile,
+    project_id: &str,
+    project_type: ProjectType,
+    version_id: Option<&str>,
+) -> Result<Project, String> {
+    match version_id {
+        Some(version_id) => catalog::get_project_with_version(project_id, version_id).await,
+        None => catalog::get_project_for(project_id, &Requirements::of(profile, project_type)).await,
+    }
 }
 
 pub async fn add_project_to_profile(profile: KableProfile, project: Project, version_id: Option<&str>) -> Result<KableProject, String> {
     let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
+    let project = get_project_to_install(&current_profile, &project.project_id, project.project_type, version_id).await?;
 
     let resolved_version_id = resolve_version_id(&current_profile, &project, version_id)?.to_string();
 
@@ -470,7 +376,7 @@ pub async fn ensure_profile_projects(profile: KableProfile) -> Result<(), String
         let enabled_filenames = current_profile.settings.projects(project_type).enabled;
 
         for filename in enabled_filenames {
-            if get_installed_project(project_type, &filename).await?.is_some() {
+            if get_installed_file(project_type, &filename).await?.is_some() {
                 continue;
             }
 
@@ -514,68 +420,6 @@ pub async fn remove_project(profile: KableProfile, kable_project: KableProject) 
     Ok(kable_project)
 }
 
-async fn check_for_update_with_profile(current_profile: &KableProfile, kable_project: KableProject) -> Result<Vec<UpdateMap>, String> {
-    let project = load_project_metadata(&kable_project).await?;
-
-    let Some(latest_version) = latest_compatible_version(current_profile, &project) else {
-        return Ok(Vec::new());
-    };
-
-    if latest_version.id == kable_project.version_id {
-        return Ok(Vec::new());
-    }
-
-    Logger::debug_global(
-        format!(
-            "Update available for {}: {} -> {} ({})",
-            kable_project.project.title,
-            kable_project
-                .project
-                .versions
-                .iter()
-                .find(|v| v.id == kable_project.version_id)
-                .map(|v| v.version_number.as_str())
-                .unwrap_or("<unknown>"),
-            latest_version.id,
-            latest_version.version_number,
-        )
-        .as_str(),
-        Some(current_profile.id.as_str()),
-    );
-
-    Ok(vec![UpdateMap { kable_project, update: Some(project) }])
-}
-
-pub async fn check_for_update(profile: KableProfile, kable_project: KableProject) -> Result<Vec<UpdateMap>, String> {
-    let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
-
-    check_for_update_with_profile(&current_profile, kable_project).await
-}
-
-/// Check updates for enabled projects of a single type.
-///
-/// Only the requested project type is scanned, and the profile is loaded
-/// exactly once for this operation.
-pub async fn check_for_updates(profile: KableProfile, project_type: ProjectType) -> Result<Vec<UpdateMap>, String> {
-    let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
-
-    let enabled_filenames = current_profile.settings.projects(project_type).enabled;
-
-    let enabled_projects = list_projects_for_type(project_type, Some(&enabled_filenames), false).await?;
-
-    let mut updates = Vec::new();
-
-    for kable_project in enabled_projects {
-        let project_updates = check_for_update_with_profile(&current_profile, kable_project).await?;
-
-        updates.extend(project_updates);
-    }
-
-    Logger::debug_global(format!("Checked for updates: {} updates found", updates.len()).as_str(), Some(current_profile.id.as_str()));
-
-    Ok(updates)
-}
-
 pub async fn update_project(profile: KableProfile, kable_project: KableProject, version_id: Option<&str>) -> Result<KableProject, String> {
     let current_profile = crate::features::profiles::management::get_profile(&profile.id).await?;
 
@@ -584,7 +428,8 @@ pub async fn update_project(profile: KableProfile, kable_project: KableProject, 
         Some(current_profile.id.as_str()),
     );
 
-    let project = load_project_metadata(&kable_project).await?;
+    let project =
+        get_project_to_install(&current_profile, &kable_project.project.project_id, kable_project.project.project_type, version_id).await?;
 
     let selected_version_id = resolve_version_id(&current_profile, &project, version_id)?.to_string();
 
@@ -628,24 +473,25 @@ pub async fn update_all_projects(profile: KableProfile, project_type: ProjectTyp
 
     activity::phase("Checking for updates");
 
-    let updates = check_for_updates(current_profile.clone(), project_type).await?;
-    let total = updates.len();
-
-    let mut updated_projects = Vec::with_capacity(total);
+    let updates = check_for_updates(current_profile.clone(), project_type, Freshness::Cached).await?;
 
     activity::phase("Installing updates");
+    activity::plan(updates.len(), 0);
 
-    for (index, update_map) in updates.into_iter().enumerate() {
-        activity::plan(total - index, 0);
+    let installs: Vec<_> = updates
+        .into_iter()
+        .map(|update| {
+            let profile = current_profile.clone();
+            let version_id = update.update.and_then(|project| Some(project.versions.first()?.id.clone()));
 
-        let latest_profile = crate::features::profiles::management::get_profile(&current_profile.id).await?;
+            async move { update_project(profile, update.kable_project, version_id.as_deref()).await }
+        })
+        .collect();
 
-        let updated_project = update_project(latest_profile, update_map.kable_project, None).await?;
+    // Runs all of them, because stopping at the first failure would interrupt others halfway.
+    let results: Vec<Result<KableProject, String>> = stream::iter(installs).buffered(net::max_downloads()).collect().await;
 
-        updated_projects.push(updated_project);
-    }
-
-    Ok(updated_projects)
+    results.into_iter().collect()
 }
 
 pub async fn check_incompatible_projects(profile: KableProfile, auto_disable: bool) -> Result<Vec<KableProject>, String> {
@@ -659,27 +505,38 @@ pub async fn check_incompatible_projects(profile: KableProfile, auto_disable: bo
 
     let enabled_projects = list_profile_projects_from_profile(&current_profile, true, false).await?;
 
-    let mut incompatible_projects = Vec::new();
+    let checks: Vec<_> = enabled_projects
+        .into_iter()
+        .flat_map(|(project_type, projects)| projects.into_iter().map(move |project| (project_type, project)))
+        .map(|(project_type, kable_project)| {
+            let profile = &current_profile;
 
-    for (project_type, projects) in enabled_projects {
-        for kable_project in projects {
-            if kable_project.project.versions.is_empty() {
-                Logger::warn(&format!("Skipped the compatibility check of {}: its details are unavailable", kable_project.filename), None);
-                continue;
+            async move {
+                let is_compatible =
+                    |project: &Project| project.versions.iter().any(|version| is_version_compatible(profile, version, project_type));
+
+                // The installed version often tells enough.
+                if is_compatible(&kable_project.project) {
+                    return None;
+                }
+
+                match catalog::get_project_for(&kable_project.project.project_id, &Requirements::of(profile, project_type)).await {
+                    Ok(project) => Some(kable_project).filter(|_| !is_compatible(&project)),
+                    Err(error) => {
+                        Logger::warn(&format!("Skipped the compatibility check of {}: {error}", kable_project.filename), None);
+                        None
+                    }
+                }
             }
+        })
+        .collect();
 
-            let compatible =
-                kable_project.project.versions.iter().any(|version| is_version_compatible(&current_profile, version, project_type));
+    let incompatible_projects: Vec<KableProject> =
+        stream::iter(checks).buffered(CONCURRENT_REQUESTS).filter_map(|project| async { project }).collect().await;
 
-            if compatible {
-                continue;
-            }
-
-            incompatible_projects.push(kable_project.clone());
-
-            if auto_disable {
-                crate::features::profiles::management::set_project_enabled(&current_profile.id, kable_project, false).await?;
-            }
+    if auto_disable {
+        for project in &incompatible_projects {
+            crate::features::profiles::management::set_project_enabled(&current_profile.id, project.clone(), false).await?;
         }
     }
 
@@ -704,7 +561,7 @@ mod tests {
             filename: "sodium.jar".to_string(),
         };
         let legacy = KableProject {
-            project: unavailable_project(&metadata),
+            project: catalog::unavailable_project(&metadata.project_id, metadata.project_type, "Sodium"),
             version_id: metadata.version_id.clone(),
             filename: metadata.filename.clone(),
         };

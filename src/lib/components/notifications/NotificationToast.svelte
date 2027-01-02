@@ -85,20 +85,18 @@ const iconMap = {
 .notification-toast {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
+  gap: $space-md;
+  padding: $space-lg $space-lg;
   border-radius: $radius-md;
-  box-shadow:
-    0 0.5rem 2rem rgba(0, 0, 0, 0.2),
-    0 0.25rem 0.5rem rgba(0, 0, 0, 0.1);
+  box-shadow: $shadows-5;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   font-weight: 500;
-  animation: slideIn 0.3s ease-out;
+  animation: slideIn $motion-xl $motion-ease-out;
   max-width: 400px;
   min-width: 300px;
   border: 1px solid transparent;
-  transition: transform 0.2s ease;
+  transition: transform $motion-md $motion-ease-in-out;
   cursor: pointer;
 
   &:hover {
@@ -151,7 +149,7 @@ const iconMap = {
 
 .notification-content {
   flex: 1;
-  font-size: 0.9rem;
+  font-size: $font-sm;
   color: inherit;
 
   // Support for markdown/html content
@@ -166,10 +164,10 @@ const iconMap = {
   }
 
   :global(code) {
-    background: rgba(0, 0, 0, 0.2);
-    padding: 0.125rem 0.25rem;
-    border-radius: 0.25rem;
-    font-family: monospace;
+    background: $color-active;
+    padding: $space-2xs $space-xs;
+    border-radius: $radius-md;
+    font-family: $font-mono;
     font-size: 0.85em;
   }
 }
@@ -177,11 +175,11 @@ const iconMap = {
 .notification-close {
   background: none;
   border: none;
-  padding: 0.25rem;
+  padding: $space-xs;
   cursor: pointer;
   color: inherit;
   opacity: 0.7;
-  transition: opacity 0.15s;
+  transition: opacity $motion-sm;
   display: flex;
   align-items: center;
   justify-content: center;

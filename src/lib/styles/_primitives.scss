@@ -1,11 +1,13 @@
+@use "variables" as *;
+
 .surface {
-  background: var(--color-container);
-  box-shadow: var(--shadows-2);
-  border-radius: var(--radius-md);
+  background: $color-surface-1;
+  box-shadow: $shadows-2;
+  border-radius: $radius-md;
 }
 
 .text-muted {
-  color: var(--color-text-muted);
+  color: $color-text-muted;
 }
 
 .flex {

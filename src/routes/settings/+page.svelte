@@ -37,9 +37,9 @@ let saveStatus = "";
 
 .warning-card {
   position: fixed;
-  right: 1.5rem;
-  bottom: 1.5rem;
-  z-index: 100;
+  right: $space-xl;
+  bottom: $space-xl;
+  z-index: $layout-z-shell;
 
   width: fit-content;
   max-width: min(28rem, calc(100vw - 3rem));
@@ -49,7 +49,7 @@ let saveStatus = "";
   display: flex;
   align-items: center;
 
-  padding: 0.8rem 1rem;
+  padding: $space-md $space-lg;
 
   border: 1px solid $color-border;
   border-radius: $radius-lg;
@@ -57,14 +57,14 @@ let saveStatus = "";
   color: $color-text;
   background: $color-surface-3;
 
-  font-size: 0.875rem;
-  line-height: 1.4;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 
   box-shadow:
-    0 0.5rem 1.5rem rgba(0, 0, 0, 0.15),
+    $shadows-4,
     0 0 0 1px color-mix(in srgb, $color-border 40%, transparent);
 
-  animation: status-enter 0.25s ease-out;
+  animation: status-enter $motion-lg $motion-ease-out;
 
   &.success {
     border-color: color-mix(in srgb, $color-success 50%, $color-border);
@@ -88,14 +88,14 @@ let saveStatus = "";
   justify-content: center;
 
   min-height: 20rem;
-  padding: 4rem;
+  padding: $space-4xl;
 
   color: $color-text-muted;
 
   .spinner {
     width: 2.5rem;
     height: 2.5rem;
-    margin-bottom: 1rem;
+    margin-bottom: $space-lg;
 
     border: 3px solid $color-surface-3;
     border-top-color: $color-accent;
@@ -110,7 +110,7 @@ let saveStatus = "";
   p {
     margin: 0;
 
-    font-size: 0.9rem;
+    font-size: $font-sm;
     color: $color-text-muted;
   }
 }
@@ -135,12 +135,12 @@ let saveStatus = "";
 
 @media (max-width: 700px) {
   .page-header {
-    padding: 2rem 1.5rem 1rem;
+    padding: $space-2xl $space-xl $space-lg;
   }
 
   .warning-card {
-    right: 1rem;
-    bottom: 1rem;
+    right: $space-lg;
+    bottom: $space-lg;
     max-width: calc(100vw - 2rem);
   }
 }

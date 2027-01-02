@@ -21,7 +21,10 @@ use crate::{
         },
     },
     integrations::loaders::get_versions,
-    system::fs::{self as kable_fs, ensure_directory_without_symlinks},
+    system::{
+        activity,
+        fs::{self as kable_fs, ensure_directory_without_symlinks},
+    },
     Logger,
 };
 
@@ -39,6 +42,8 @@ struct ExportManifest {
 /// - `kable.export.json`: the profile and export-format version.
 /// - `mods/`, `resourcepacks/`, `shaderpacks/`: managed project files and metadata.
 /// - `runtime/`: regular profile-specific runtime files.
+///
+/// What is personal is left out, see [`personal`](super::personal).
 ///
 /// Files are streamed into the ZIP rather than loaded entirely into memory.
 /// Runtime symlinks are skipped.
@@ -66,7 +71,10 @@ pub async fn export_profile(profile: &KableProfile, destination: impl AsRef<Path
 
     let temporary_destination = parent.join(format!(".{filename}.{}.tmp", uuid::Uuid::new_v4()));
 
-    let result = write_profile_archive(profile, &temporary_destination).await;
+    let mut exported_profile = profile.clone();
+    super::personal::clean_shared(&mut exported_profile).await;
+
+    let result = write_profile_archive(&exported_profile, &temporary_destination).await;
 
     if let Err(error) = result {
         if kable_fs::exists(&temporary_destination).await.unwrap_or(false) {
@@ -133,6 +141,9 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
     let enabled_projects = list_profile_project_files(profile, true).await?;
     let disabled_projects = list_profile_project_files(profile, false).await?;
 
+    activity::phase("Adding projects");
+    activity::plan(enabled_projects.values().chain(disabled_projects.values()).map(Vec::len).sum(), 0);
+
     for project_type in PROJECT_TYPES {
         let projects_dir = project_root.join(project_type_folder(project_type));
 
@@ -146,6 +157,8 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
             };
 
             for project in projects {
+                activity::done();
+
                 if !exported_filenames.insert(project.filename.clone()) {
                     continue;
                 }
@@ -180,6 +193,8 @@ async fn write_profile_archive(profile: &KableProfile, destination: &Path) -> Re
             }
         }
     }
+
+    activity::phase("Adding worlds and settings");
 
     add_runtime_files(&mut archive, &runtime_dir, Path::new(""), options).await?;
 
@@ -297,6 +312,9 @@ async fn import_profile_for_versions(
 
     // Never reuse the source profile ID.
     imported_profile.id = target_profile_id.to_string();
+
+    // Archives can still contain it: older versions of Kable and `includePersonal` export it.
+    super::personal::clean_shared(&mut imported_profile).await;
 
     // Reject unsupported versions before writing runtime or project files.
     if !all_versions.iter().any(|version| version.id == imported_profile.version.id) {
@@ -892,6 +910,12 @@ mod tests {
     use super::*;
     use crate::tests::test_profile;
 
+    fn assert_impersonal(profile: &KableProfile) {
+        assert_eq!((profile.metadata.total_time_played_ms, profile.metadata.times_launched), (0, 0));
+        assert!(!profile.metadata.favorite);
+        assert_eq!(profile.settings.launch_with_account, None);
+    }
+
     #[tokio::test]
     async fn exported_profiles_can_be_imported_again() {
         let folder = tempfile::tempdir().expect("a temporary folder can be created");
@@ -904,6 +928,10 @@ mod tests {
         };
 
         let mut profile = test_profile("export-original");
+        profile.metadata.total_time_played_ms = 3_600_000;
+        profile.metadata.times_launched = 5;
+        profile.metadata.favorite = true;
+        profile.settings.launch_with_account = Some("account".to_string());
         profile.settings.mods.enable(metadata.filename.clone());
         profile.settings.mods.disable("missing.jar".to_string());
 
@@ -917,7 +945,26 @@ mod tests {
         let archive = export_profile(&profile, folder.path().join("export.zip")).await.expect("the profile can be exported");
         std::fs::remove_file(mods.join("export-test.jar")).expect("the mod can be removed");
 
+        let file = File::open(&archive).expect("the archive exists");
+        let mut manifest = Vec::new();
+        let mut contents = ZipArchive::new(file).expect("it is a ZIP");
+        contents
+            .by_name(EXPORT_FILENAME)
+            .expect("it has a manifest")
+            .read_to_end(&mut manifest)
+            .expect("the manifest can be read");
+        let exported = parse_export_manifest(&manifest).expect("the manifest is valid");
+        assert_impersonal(&exported);
+
+        // As exported by older versions of Kable.
+        let old_export = folder.path().join("old");
+        kable_fs::write_str(old_export.join(EXPORT_FILENAME), &serde_json::to_string(&profile).expect("it is valid"), false)
+            .await
+            .expect("files can be written");
+
         let versions = [profile.version.clone()];
+        assert_impersonal(&import_profile_for_versions(&old_export, "export-old", &versions).await.expect("the profile can be imported"));
+
         let imported = import_profile_for_versions(&archive, "export-copy", &versions).await.expect("the profile can be imported");
         let config = kable_fs::runtime_dir("export-copy").expect("the ID is valid").join("config/test.txt");
 

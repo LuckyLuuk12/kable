@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use tauri::Manager;
 
 /// Files of the built-in templates, in the order of the settings page. The first one is the default.
-const BUILTIN_TEMPLATES: [&str; 4] = ["lucide", "svg", "fa", "emoji"];
+const BUILTIN_TEMPLATES: [&str; 4] = ["svg", "lucide", "fa", "emoji"];
 
 /// Get the icons configuration directory
 pub fn get_icons_dir() -> Result<PathBuf, String> {

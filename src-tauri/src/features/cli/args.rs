@@ -2,7 +2,7 @@
 // for now we only support running a "profile" (which refreshes auth for default account and launches the game)
 use clap::Parser;
 
-use crate::features::accounts::management::refresh_accounts;
+use crate::features::accounts::management::keep_accounts_fresh;
 use crate::features::customization::settings::load_settings;
 use crate::features::launcher::launch::launch_game_and_wait;
 use crate::features::profiles::management::get_profile;
@@ -30,6 +30,7 @@ pub async fn handle_args(args: Args) -> Result<bool, String> {
     let settings = load_settings().await?;
 
     crate::Logger::update_log_config(&settings);
+    crate::system::net::apply_settings(&settings.network);
     crate::system::fs::set_game_directory(settings.general.game_directory.as_deref());
 
     std::thread::spawn(|| {
@@ -48,11 +49,8 @@ pub async fn handle_args(args: Args) -> Result<bool, String> {
 
     // 3. Refresh accounts in the background: this needs the network, so it must
     // neither delay startup nor stop it when the user is offline.
-    tokio::spawn(async {
-        if let Err(error) = refresh_accounts().await {
-            Logger::warn(&format!("[STARTUP] Failed to refresh accounts: {error}"), None);
-        }
-    });
+    tokio::spawn(keep_accounts_fresh());
+    tokio::spawn(crate::features::projects::updates::check_recent_profiles());
 
     // 4. Clean up before the UI can create or change profiles, whose files would look orphaned halfway.
     if let Err(error) = cleanup_orphaned_resources().await {

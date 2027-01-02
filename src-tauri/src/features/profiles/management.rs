@@ -1,6 +1,8 @@
 use crate::features::profiles::kable_profile::{load_profiles, save_profiles};
+use crate::features::profiles::statistics;
 use crate::system::cache::invalidate_no_args;
 use crate::system::fs;
+use crate::Logger;
 use api_types::profiles::KableProfile;
 use api_types::projects::KableProject;
 
@@ -86,7 +88,20 @@ where
         .await
 }
 
+/// Removes a profile, but keeps its statistics.
 pub async fn delete_profile(profile_id: &str) -> Result<(), String> {
+    let profile = remove_profile(profile_id).await?;
+
+    // The profile is already gone, so this is no reason to report that removing it failed.
+    if let Err(error) = statistics::keep(&profile).await {
+        Logger::warn_global(&format!("Failed to keep the statistics of removed profile {profile_id}: {error}"), None);
+    }
+
+    Ok(())
+}
+
+/// Removes a profile without a trace, and returns it.
+pub async fn remove_profile(profile_id: &str) -> Result<KableProfile, String> {
     let profile_id = profile_id.to_owned();
 
     fs::with_file_lock(crate::constants::KABLE_PROFILES_FILE, || async move {
@@ -97,9 +112,11 @@ pub async fn delete_profile(profile_id: &str) -> Result<(), String> {
             .position(|profile| profile.id == profile_id)
             .ok_or_else(|| format!("Profile with id {} not found", profile_id))?;
 
-        profiles.remove(position);
+        let removed = profiles.remove(position);
 
-        persist_profiles(&profiles).await
+        persist_profiles(&profiles).await?;
+
+        Ok(removed)
     })
     .await
 }
@@ -164,6 +181,16 @@ pub async fn record_launch(profile: &KableProfile) -> Result<KableProfile, Strin
 pub async fn add_play_time(profile: KableProfile, duration_ms: u64) -> Result<KableProfile, String> {
     // Hours may have passed since the launch, in which another Kable process can have changed the file.
     invalidate_no_args("kable_profiles", "load_profiles").await?;
+
+    // The profile can also have been removed in the meantime, when the time still counts for the total.
+    if !load_profiles().await?.iter().any(|existing| existing.id == profile.id) {
+        let mut session = profile;
+        session.metadata.total_time_played_ms = duration_ms;
+        session.metadata.times_launched = 0;
+        statistics::keep(&session).await?;
+
+        return Ok(session);
+    }
 
     modify_current_profile(&profile.id, |current_profile| {
         current_profile.metadata.total_time_played_ms = current_profile.metadata.total_time_played_ms.saturating_add(duration_ms);

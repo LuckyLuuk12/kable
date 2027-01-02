@@ -157,7 +157,7 @@ async function applyCape(capeId: string | null): Promise<void> {
   padding: $space-sm $space-md;
   border: 1px solid $color-border;
   border-radius: $radius-md;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 }
 
 .error-message {
@@ -183,7 +183,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
   h2 {
     margin: 0;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 600;
   }
 }
@@ -192,14 +192,14 @@ async function applyCape(capeId: string | null): Promise<void> {
   display: block;
   margin-top: $space-xs;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .active-summary {
   max-width: 45%;
   overflow: hidden;
   color: $color-success;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -274,7 +274,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
 .cape-name {
   overflow: hidden;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -282,7 +282,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
 .cape-description {
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .cape-status {
@@ -292,7 +292,7 @@ async function applyCape(capeId: string | null): Promise<void> {
   border: 1px solid $color-success;
   border-radius: $radius-md;
   color: $color-success;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
 }
 
 .empty-capes {
@@ -307,7 +307,7 @@ async function applyCape(capeId: string | null): Promise<void> {
 
   p {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 }
 

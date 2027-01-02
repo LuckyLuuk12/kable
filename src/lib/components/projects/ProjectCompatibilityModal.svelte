@@ -11,7 +11,10 @@ void app.show(ProjectCompatibilityModal, { profile, report, onApply: (changes) =
 import { type CompatibilityAction, type CompatibilityChange, type CompatibilityReport, Icon, type KableProfile } from "#lib";
 import { clickSound } from "#lib/actions/index.js";
 import { MODAL_CONTEXT, type ModalContext } from "#lib/utils/modal.js";
+import type { VersionInfo } from "#lib/utils/versions.js";
 import { getContext } from "svelte";
+
+import VersionChange from "./VersionChange.svelte";
 
 interface Props {
   profile: KableProfile;
@@ -48,10 +51,11 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-function versions(change: CompatibilityChange): string {
-  const parts = change.action === "disable" ? [change.current_version ?? change.filename] : [change.current_version, change.target_version];
+/** Adds what the mods were checked for, which authors often repeat in their version numbers. */
+function versionInfo(version: string | null): VersionInfo | null {
+  const { loader, minecraft_version } = profile.version;
 
-  return parts.filter((part) => part !== null).join(" → ");
+  return version === null ? null : { version_number: version, loaders: [loader], game_versions: minecraft_version ? [minecraft_version] : [] };
 }
 
 async function apply(): Promise<void> {
@@ -71,24 +75,12 @@ async function apply(): Promise<void> {
 }
 </script>
 
-{#snippet row(title: string, iconUrl: string | null, version: string, detail: string | null, label: string, kind: string)}
-  <li class="row">
-    {#if iconUrl}
-      <img src={iconUrl} alt="" loading="lazy" />
-    {:else}
-      <span class="icon-placeholder"><Icon name="cube" size="sm" /></span>
-    {/if}
-
-    <div class="row-details">
-      <div class="row-title">
-        <strong>{title}</strong>
-        {#if version}<span>{version}</span>{/if}
-      </div>
-      {#if detail}<p>{detail}</p>{/if}
-    </div>
-
-    <span class="label {kind}">{label}</span>
-  </li>
+{#snippet icon(url: string | null)}
+  {#if url}
+    <img src={url} alt="" loading="lazy" />
+  {:else}
+    <span class="icon-placeholder"><Icon name="cube" size="sm" /></span>
+  {/if}
 {/snippet}
 
 <div class="compatibility-dialog" role="dialog" aria-modal="true" aria-labelledby="compatibility-title">
@@ -97,7 +89,7 @@ async function apply(): Promise<void> {
     <p>{profile.metadata.name} · {summary}</p>
   </header>
 
-  <div class="content">
+  <div class="results">
     {#if report.loader_notice}
       <p class="notice">{report.loader_notice}</p>
     {/if}
@@ -105,9 +97,16 @@ async function apply(): Promise<void> {
     {#if report.issues.length > 0}
       <section>
         <h3>Current problems</h3>
-        <ul>
+        <ul class="issues">
           {#each report.issues as issue, index (index)}
-            {@render row(issue.title, issue.icon_url, "", issue.message, issue.severity === "error" ? "Error" : "Warning", issue.severity)}
+            <li>
+              {@render icon(issue.icon_url)}
+              <div>
+                <strong class="title">{issue.title}</strong>
+                <p class="reason">{issue.message}</p>
+              </div>
+              <span class="label {issue.severity}">{issue.severity === "error" ? "Error" : "Warning"}</span>
+            </li>
           {/each}
         </ul>
       </section>
@@ -117,9 +116,15 @@ async function apply(): Promise<void> {
       <section>
         <h3>Suggested changes</h3>
         <p class="hint">Keeps as many mods as possible, on the newest versions that work together.</p>
-        <ul>
+        <ul class="changes">
           {#each report.changes as change, index (index)}
-            {@render row(change.title, change.icon_url, versions(change), change.reason, ACTION_LABELS[change.action], change.action)}
+            <li>
+              {@render icon(change.icon_url)}
+              <strong class="title">{change.title}</strong>
+              <VersionChange from={versionInfo(change.current_version)} to={change.action === "disable" ? null : versionInfo(change.target_version)} />
+              <span class="label {change.action}">{ACTION_LABELS[change.action]}</span>
+              {#if change.reason}<p class="reason">{change.reason}</p>{/if}
+            </li>
           {/each}
         </ul>
       </section>
@@ -130,9 +135,15 @@ async function apply(): Promise<void> {
     {#if report.held_back.length > 0}
       <details>
         <summary>{plural(report.held_back.length, "mod")} can't use a newer version yet</summary>
-        <ul>
+        <ul class="changes">
           {#each report.held_back as hold, index (index)}
-            {@render row(hold.title, hold.icon_url, hold.version, hold.reason, "Held back", "held")}
+            <li>
+              {@render icon(hold.icon_url)}
+              <strong class="title">{hold.title}</strong>
+              <VersionChange from={versionInfo(hold.version)} to={null} />
+              <span class="label">Held back</span>
+              <p class="reason">{hold.reason}</p>
+            </li>
           {/each}
         </ul>
       </details>
@@ -163,8 +174,8 @@ async function apply(): Promise<void> {
 .compatibility-dialog {
   display: flex;
   flex-direction: column;
-  width: min(44rem, calc(100vw - var(--space-6)));
-  max-height: min(48rem, calc(100vh - 1.5 * var(--space-6)));
+  width: min($layout-container-5, calc(100vw - $space-6));
+  max-height: min(48rem, calc(100vh - 1.5 * $space-6));
   overflow: hidden;
   color: $color-text;
   background: $color-surface-1;
@@ -185,18 +196,18 @@ header {
   border-bottom: 1px solid $color-border;
 
   h2 {
-    font-size: 22px;
+    font-size: $font-2xl;
     font-weight: 650;
   }
 
   p {
     margin-top: $space-2;
     color: $color-text-muted;
-    font-size: 13px;
+    font-size: $font-sm;
   }
 }
 
-.content {
+.results {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -207,13 +218,13 @@ header {
 }
 
 h3 {
-  font-size: 14px;
+  font-size: $font-sm;
   font-weight: 600;
 }
 
 .hint {
   color: $color-text-muted;
-  font-size: 12px;
+  font-size: $font-xs;
 }
 
 .notice {
@@ -221,83 +232,85 @@ h3 {
   background: $color-warning-muted;
   border: 1px solid $color-warning;
   border-radius: $space-2;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
 }
 
+// The columns are shared by all rows, so that the versions line up.
 ul {
+  display: grid;
+  column-gap: $space-3;
   padding: 0;
   list-style: none;
 }
 
+.issues {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.changes {
+  grid-template-columns: auto minmax(7rem, 1fr) fit-content(10rem) auto fit-content(13rem) auto;
+}
+
 details summary {
   color: $color-text-muted;
-  font-size: 13px;
+  font-size: $font-sm;
   cursor: pointer;
 }
 
-.row {
-  display: flex;
+li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: $space-3;
   padding: $space-2 0;
   border-bottom: 1px solid $color-border-muted;
 
   &:last-child {
     border-bottom: none;
   }
-
-  img,
-  .icon-placeholder {
-    display: grid;
-    flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    place-items: center;
-    border-radius: $radius-md;
-    object-fit: cover;
-  }
-
-  .icon-placeholder {
-    color: $color-text-muted;
-    background: $color-surface-2;
-  }
 }
 
-.row-details {
-  flex: 1 1 auto;
+img,
+.icon-placeholder {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: $radius-md;
+  object-fit: cover;
+}
+
+.icon-placeholder {
+  color: $color-text-muted;
+  background: $color-surface-2;
+}
+
+.title {
   min-width: 0;
-
-  p {
-    margin-top: $space-1;
-    color: $color-text-muted;
-    font-size: 12px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
+  font-size: $font-sm;
+  overflow-wrap: anywhere;
 }
 
-.row-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 $space-2;
-  font-size: 13px;
+.reason {
+  color: $color-text-muted;
+  font-size: $font-xs;
+  line-height: $font-line-normal;
+  overflow-wrap: anywhere;
 
-  span {
-    color: $color-text-muted;
-    font-size: 11px;
-    overflow-wrap: anywhere;
+  // Below the title, next to the icon.
+  .changes & {
+    grid-column: 2 / -1;
   }
 }
 
 .label {
-  flex: 0 0 auto;
+  justify-self: end;
   padding: $space-1 $space-2;
   color: $color-text;
   background: $color-surface-2;
   border-radius: $space-1;
-  font-size: 11px;
+  font-size: $font-2xs;
   font-weight: 600;
 
   &.error,
@@ -327,7 +340,7 @@ details summary {
   background: $color-error-muted;
   border: 1px solid $color-error;
   border-radius: $space-2;
-  font-size: 12px;
+  font-size: $font-xs;
 }
 
 footer {
@@ -339,14 +352,14 @@ footer {
 }
 
 .button {
-  min-height: calc(var(--space-6) + var(--space-1));
+  min-height: calc($space-6 + $space-1);
   padding: 0 $space-3;
   color: $color-text;
   border: 1px solid $color-border;
-  border-radius: calc(var(--space-2) - 1px);
+  border-radius: calc($space-2 - $radius-sm);
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: $font-xs;
   font-weight: 600;
   cursor: pointer;
 

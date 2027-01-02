@@ -562,7 +562,7 @@ async function selectSoundpack(packName: string) {
               void selectIconTemplate(value || null);
             }}
           >
-            <option value="">Default (Lucide)</option>
+            <option value="">Default (Pixel Icons)</option>
 
             {#each iconTemplates as template (template.id)}
               <option value={template.id}>{template.name}</option>
@@ -841,27 +841,27 @@ async function selectSoundpack(packName: string) {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
-  padding: 2rem 2.5rem;
-  margin-bottom: 2rem;
+  gap: $space-xl;
+  padding: $space-2xl $space-2xl;
+  margin-bottom: $space-2xl;
   background: $color-surface-1;
   border: 1px solid $color-border-muted;
   border-radius: $radius-2xl;
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.08);
+  box-shadow: $shadows-2;
 }
 
 .settings-header {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 .settings-header h2 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
+  line-height: $font-line-tight;
+  letter-spacing: $font-tracking-wide;
   color: $color-text;
   background: linear-gradient(to right, $color-accent, $color-accent-secondary);
   background-clip: text;
@@ -872,8 +872,8 @@ async function selectSoundpack(packName: string) {
 .settings-header p {
   margin: 0;
   color: $color-text-muted;
-  font-size: 0.95rem;
-  line-height: 1.5;
+  font-size: $font-md;
+  line-height: $font-line-normal;
 }
 
 form {
@@ -885,9 +885,9 @@ form {
 .setting-item {
   display: flex;
   align-items: center;
-  gap: 2.5rem;
+  gap: $space-2xl;
   min-width: 0;
-  padding: 1.25rem 0;
+  padding: $space-lg 0;
   border-bottom: 1px solid $color-border-muted;
 
   &:last-child {
@@ -900,37 +900,37 @@ form {
   min-width: 13rem;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: $space-xs;
 }
 
 .setting-info label,
 .setting-info > h4 {
   margin: 0;
   color: $color-text;
-  font-size: 1rem;
+  font-size: $font-md;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: $font-line-normal;
 }
 
 .setting-description {
   margin: 0;
   color: $color-text-muted;
-  font-size: 0.875rem;
-  line-height: 1.45;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 }
 
 .setting-control {
-  flex: 1 1 18rem;
+  flex: 1 1 $layout-container-1;
   min-width: 12rem;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .template-management {
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 /* Inputs */
@@ -938,18 +938,18 @@ form {
 select {
   width: 100%;
   max-width: 20rem;
-  padding: 0.55rem 0.8rem;
+  padding: $space-sm $space-md;
   border: 1px solid $color-border;
   border-radius: $radius-md;
   background: $color-surface-2;
   color: $color-text;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: $font-sm;
   outline: none;
   transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color $motion-md $motion-ease-in-out,
+    background $motion-md $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     border-color: $color-accent-muted;
@@ -984,7 +984,7 @@ input[type="checkbox"] {
 /* Range sliders */
 
 .slider-control {
-  gap: 0.75rem;
+  gap: $space-md;
 
   input[type="range"] {
     flex: 1 1 auto;
@@ -999,21 +999,21 @@ input[type="checkbox"] {
 /* Buttons */
 
 button {
-  padding: 0.55rem 0.9rem;
+  padding: $space-sm $space-lg;
   border: 1px solid $color-border;
   border-radius: $radius-md;
   background: $color-surface-2;
   color: $color-text;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   font-weight: 500;
   cursor: pointer;
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.15s ease,
-    opacity 0.2s ease;
+    background $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out,
+    opacity $motion-md $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-surface-3;
@@ -1045,14 +1045,14 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: $space-xl;
   border: 1px dashed $color-border;
   border-radius: $radius-xl;
   background: $color-surface-2;
   cursor: pointer;
   transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
+    border-color $motion-md $motion-ease-in-out,
+    background $motion-md $motion-ease-in-out;
 
   &:hover,
   &.drag-over {
@@ -1074,16 +1074,16 @@ button {
   text-align: center;
 
   h4 {
-    margin: 0 0 0.35rem;
+    margin: 0 0 $space-xs;
     color: $color-text;
-    font-size: 0.95rem;
+    font-size: $font-md;
     font-weight: 500;
   }
 
   > p {
-    margin: 0 0 1rem;
+    margin: 0 0 $space-lg;
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
   }
 }
 
@@ -1093,8 +1093,8 @@ button {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
-  padding: 0.75rem 1rem;
+  gap: $space-lg;
+  padding: $space-md $space-lg;
   border: 1px solid $color-border;
   border-radius: $radius-md;
   background: $color-surface-3;
@@ -1106,7 +1106,7 @@ button {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: $color-text;
-    font-size: 0.875rem;
+    font-size: $font-sm;
     font-weight: 500;
   }
 
@@ -1114,14 +1114,14 @@ button {
     display: flex;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 }
 
 .error-message {
-  margin-top: 0.75rem;
+  margin-top: $space-md;
   color: $color-error;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   overflow-wrap: anywhere;
 }
 
@@ -1132,7 +1132,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .dropdown-toggle {
@@ -1144,21 +1144,21 @@ button {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 .custom-template-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
   width: 100%;
-  padding: 0.65rem 0.75rem 0.65rem 1rem;
+  padding: $space-md $space-md $space-md $space-lg;
   border: 1px solid $color-border-muted;
   border-radius: $radius-lg;
   background: $color-surface-3;
   transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
+    border-color $motion-md $motion-ease-in-out,
+    background $motion-md $motion-ease-in-out;
 
   &:hover {
     border-color: $color-border;
@@ -1172,7 +1172,7 @@ button {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: $color-text;
-    font-size: 0.875rem;
+    font-size: $font-sm;
     font-weight: 500;
   }
 
@@ -1199,12 +1199,12 @@ button {
 /* Status */
 
 .warning-card {
-  padding: 0.75rem 1rem;
+  padding: $space-md $space-lg;
   border: 1px solid $color-warning;
   border-radius: $radius-md;
   background: color-mix(in srgb, $color-warning 10%, $color-surface-2);
   color: $color-warning;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   overflow-wrap: anywhere;
 
   &.success {
@@ -1224,13 +1224,13 @@ button {
 
 @media (max-width: 700px) {
   .settings-tab {
-    padding: 1.5rem;
+    padding: $space-xl;
   }
 
   .setting-item {
     flex-direction: column;
     align-items: stretch;
-    gap: 1rem;
+    gap: $space-lg;
   }
 
   .setting-info {

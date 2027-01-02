@@ -1,5 +1,5 @@
 use crate::constants::{FABRIC_META_URL, FORGE_MAVEN_METADATA_URL, MINECRAFT_VERSION_MANIFEST_URL, NEOFORGE_VERSION_URL, QUILT_META_URL};
-use crate::system::{cache::invalidate_group, download};
+use crate::system::{activity, cache::invalidate_group, download};
 use crate::Logger;
 use api_types::profiles::{LoaderKind, ProfileVersion, Versions};
 use futures::stream::FuturesUnordered;
@@ -54,6 +54,10 @@ pub async fn get_versions() -> Result<Versions, String> {
         LoaderKind::Forge,
         LoaderKind::NeoForge,
     ];
+
+    activity::phase("Loading Minecraft and mod loader versions");
+    activity::plan(loaders.len(), 0);
+
     let mut futures = FuturesUnordered::new();
     for loader in loaders {
         futures.push(async move { (loader, get_versions_of(loader).await) });
@@ -62,6 +66,8 @@ pub async fn get_versions() -> Result<Versions, String> {
     let mut all_versions = Vec::new();
 
     while let Some((loader, result)) = futures.next().await {
+        activity::done();
+
         match result {
             Ok(v) => all_versions.extend(v.0),
             Err(error) => Logger::warn_global(&format!("Could not load the {loader} versions: {error}"), None),

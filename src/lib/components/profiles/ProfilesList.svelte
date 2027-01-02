@@ -140,16 +140,6 @@ async function toggleFavorite(event: MouseEvent, profile: KableProfile) {
   await app.profilesService.toggleFavorite(profile);
 }
 
-function getProfileIcon(profile: KableProfile) {
-  const icon = profile.metadata.icon;
-
-  if (typeof icon === "string" && (icon.startsWith("data:") || icon.startsWith("http") || icon.startsWith("file:") || icon.startsWith("/"))) {
-    return icon;
-  }
-
-  return null;
-}
-
 function formatPlayedTime(milliseconds: number | null | undefined) {
   if (!milliseconds) {
     return "0h 0m";
@@ -169,6 +159,17 @@ function formatLastUsed(date: string | null | undefined) {
   return date ? new Date(date).toLocaleDateString() : "Never";
 }
 </script>
+
+<!-- While launching, a spinner takes the place of the word. The activity bar tells the rest. -->
+{#snippet playLabel(profileId: string)}
+  {@const isLaunching = app.launcherService.launchingProfileId === profileId}
+  <span class="play-label" class:launching={isLaunching}>
+    <span class="play-text">Play</span>
+    {#if isLaunching}
+      <Icon name="loader-circle" size="sm" className="spin" />
+    {/if}
+  </span>
+{/snippet}
 
 <div class="profiles-list" class:compact={isSmall && !isGrid}>
   {#if errorMessage}
@@ -197,7 +198,7 @@ function formatLastUsed(date: string | null | undefined) {
       {#each profiles as profile, i (profile.id)}
         {@const loaderColor = app.profilesService.getLoaderColor(profile.version.loader)}
         {@const loaderImage = app.profilesService.getLoaderImage(profile.version.loader)}
-        {@const customIcon = getProfileIcon(profile)}
+        {@const customIcon = app.profilesService.getCustomIcon(profile)}
 
         {#if isGrid}
           <div
@@ -267,13 +268,9 @@ function formatLastUsed(date: string | null | undefined) {
                     await app.launcherService.launch(profile);
                   }}
                   disabled={app.launcherService.launching}
+                  aria-label={app.launcherService.launchingProfileId === profile.id ? "Launching" : undefined}
                 >
-                  {#if app.launcherService.launchingProfileId === profile.id}
-                    <Icon name="refresh" size="sm" className="spin" />
-                    <span>Launching...</span>
-                  {:else}
-                    Play
-                  {/if}
+                  {@render playLabel(profile.id)}
                 </button>
               </div>
 
@@ -405,13 +402,9 @@ function formatLastUsed(date: string | null | undefined) {
                     await app.launcherService.launch(profile);
                   }}
                   disabled={app.launcherService.launching}
+                  aria-label={app.launcherService.launchingProfileId === profile.id ? "Launching" : undefined}
                 >
-                  {#if app.launcherService.launchingProfileId === profile.id}
-                    <Icon name="refresh" size="sm" className="spin" />
-                    <span>Launching...</span>
-                  {:else}
-                    Play
-                  {/if}
+                  {@render playLabel(profile.id)}
                 </button>
               </div>
 
@@ -498,29 +491,29 @@ function formatLastUsed(date: string | null | undefined) {
 <style lang="scss">
 .profiles-list {
   height: 100%;
-  padding: 2rem;
+  padding: $space-2xl;
   overflow: visible;
 }
 
 .profiles-list.compact {
-  padding: 0.65rem;
+  padding: $space-md;
 
   .profiles-flex {
-    gap: 0.25rem;
+    gap: $space-xs;
   }
 }
 
 .profiles-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(20.5rem, 1fr));
-  gap: 1.25rem;
+  gap: $space-lg;
   align-items: stretch;
 }
 
 .profiles-flex {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .profile-img {
@@ -550,7 +543,7 @@ function formatLastUsed(date: string | null | undefined) {
   height: 2.5rem;
   border-radius: $radius-md;
   background: $color-surface-1;
-  font-size: 1.5rem;
+  font-size: $font-2xl;
   cursor: pointer;
 }
 
@@ -562,26 +555,22 @@ function formatLastUsed(date: string | null | undefined) {
   min-height: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  padding: 1rem;
+  padding: $space-lg;
   border-radius: $radius-md;
   border: 1px solid transparent;
   background: $color-surface-2;
-  box-shadow:
-    0 0.125rem 0.75rem rgba(0, 0, 0, 0.07),
-    0 0.09375rem 0.25rem rgba(0, 0, 0, 0.04);
+  box-shadow: $shadows-2;
   backdrop-filter: blur(0.5rem);
   -webkit-backdrop-filter: blur(0.5rem);
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    border-color $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover {
     border-color: $color-surface-3;
-    box-shadow:
-      0 0.375rem 1.5rem rgba(0, 0, 0, 0.13),
-      0 0.125rem 0.5rem rgba(0, 0, 0, 0.07);
+    box-shadow: $shadows-4;
   }
 
   &:focus-visible {
@@ -590,7 +579,7 @@ function formatLastUsed(date: string | null | undefined) {
   }
 
   &.small {
-    padding: 0.8rem;
+    padding: $space-md;
 
     .profile-actions {
       display: none;
@@ -599,9 +588,9 @@ function formatLastUsed(date: string | null | undefined) {
 
   > .card-top-actions {
     position: absolute;
-    top: 0.55rem;
-    right: 0.55rem;
-    z-index: 10;
+    top: $space-sm;
+    right: $space-sm;
+    z-index: $layout-z-content;
     display: flex;
     align-items: center;
     pointer-events: none;
@@ -624,8 +613,8 @@ function formatLastUsed(date: string | null | undefined) {
     box-shadow: none;
     cursor: pointer;
     transition:
-      transform 0.15s ease,
-      background 0.15s ease;
+      transform $motion-sm $motion-ease-in-out,
+      background $motion-sm $motion-ease-in-out;
 
     &:hover,
     &:focus-visible {
@@ -642,7 +631,7 @@ function formatLastUsed(date: string | null | undefined) {
   grid-template-columns: 5rem minmax(0, 1fr);
   align-items: start;
   min-width: 0;
-  gap: 0.85rem;
+  gap: $space-md;
   margin: 0;
   padding: 0.05rem 0 0;
 }
@@ -652,7 +641,7 @@ function formatLastUsed(date: string | null | undefined) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.55rem;
+  gap: $space-sm;
 
   > .profile-icon {
     width: 2.75rem;
@@ -664,24 +653,24 @@ function formatLastUsed(date: string | null | undefined) {
   width: 100%;
   min-width: 0;
   max-width: 5rem;
-  padding: 0.45rem 0.55rem;
+  padding: $space-sm $space-sm;
   align-self: center;
   border: none;
   border-radius: $radius-md;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: $font-tracking-wide;
   color: $color-text !important;
-  box-shadow: 0 0.125rem 0.75rem rgba(0, 0, 0, 0.1);
+  box-shadow: $shadows-3;
   cursor: pointer;
   transition:
-    filter 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    filter $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover,
   &:focus-visible {
     filter: brightness(1.1) saturate(1.1);
-    box-shadow: 0 0.375rem 1rem rgba(0, 0, 0, 0.18);
+    box-shadow: $shadows-3;
     transform: translateY(-1px);
     outline: none;
   }
@@ -696,7 +685,7 @@ function formatLastUsed(date: string | null | undefined) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: $space-xs;
   overflow: hidden;
 }
 
@@ -713,9 +702,9 @@ function formatLastUsed(date: string | null | undefined) {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: $color-text;
-    font-size: 1.1rem;
+    font-size: $font-lg;
     font-weight: 800;
-    line-height: 1.25;
+    line-height: $font-line-tight;
   }
 }
 
@@ -724,7 +713,7 @@ function formatLastUsed(date: string | null | undefined) {
   width: 100%;
   display: flex;
   align-items: center;
-  margin: 0.05rem 0 0.15rem;
+  margin: 0.05rem 0 $space-2xs;
 }
 
 .loader-version {
@@ -737,9 +726,9 @@ function formatLastUsed(date: string | null | undefined) {
   white-space: nowrap;
   border-radius: $radius-md;
   background: $color-surface-1;
-  font-size: 0.78rem;
+  font-size: $font-xs;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: $font-line-tight;
 }
 
 .profile-meta-grid {
@@ -747,15 +736,15 @@ function formatLastUsed(date: string | null | undefined) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem 0.6rem;
-  margin-top: 0.25rem;
-  font-size: 0.65rem;
+  gap: $space-xs $space-sm;
+  margin-top: $space-xs;
+  font-size: $font-2xs;
 
   .meta-cell {
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: $space-xs;
   }
 }
 
@@ -785,14 +774,14 @@ function formatLastUsed(date: string | null | undefined) {
 .small-meta-grid {
   display: flex !important;
   flex-direction: row !important;
-  font-size: 0.82rem !important;
+  font-size: $font-sm !important;
 }
 
 .small-meta-cell {
   width: auto;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: $space-xs;
 }
 
 .small-meta-value {
@@ -802,7 +791,7 @@ function formatLastUsed(date: string | null | undefined) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.82rem;
+  font-size: $font-sm;
 }
 
 /* Grid actions */
@@ -812,9 +801,9 @@ function formatLastUsed(date: string | null | undefined) {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
-  gap: 0.1rem;
-  margin-top: 0.55rem;
-  padding-top: 0.55rem;
+  gap: $space-2xs;
+  margin-top: $space-sm;
+  padding-top: $space-sm;
   border-top: 1px solid $color-surface-3;
 
   button {
@@ -823,21 +812,21 @@ function formatLastUsed(date: string | null | undefined) {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
-    padding: 0.35rem 0.2rem;
+    gap: $space-xs;
+    padding: $space-xs $space-xs;
     background: transparent !important;
     border: none;
     border-radius: $radius-md;
     box-shadow: none;
     color: $color-text-muted;
-    font-size: 0.7rem;
+    font-size: $font-2xs;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     cursor: pointer;
     transition:
-      color 0.13s ease,
-      background 0.13s ease;
+      color $motion-sm $motion-ease-in-out,
+      background $motion-sm $motion-ease-in-out;
 
     :global(.icon) {
       flex-shrink: 0;
@@ -872,21 +861,17 @@ function formatLastUsed(date: string | null | undefined) {
   background: $color-surface-2;
   border: 1px solid transparent;
   border-radius: $radius-md;
-  box-shadow:
-    0 0.125rem 0.5rem rgba(0, 0, 0, 0.06),
-    0 0.0625rem 0.125rem rgba(0, 0, 0, 0.04);
+  box-shadow: $shadows-2;
   backdrop-filter: blur(0.5rem);
   -webkit-backdrop-filter: blur(0.5rem);
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out;
 
   &:hover {
     border-color: $color-surface-3;
-    box-shadow:
-      0 0.25rem 1rem rgba(0, 0, 0, 0.1),
-      0 0.125rem 0.25rem rgba(0, 0, 0, 0.06);
+    box-shadow: $shadows-3;
   }
 
   &:focus-visible {
@@ -896,12 +881,12 @@ function formatLastUsed(date: string | null | undefined) {
 
   &.compact {
     .list-item-main {
-      gap: 0.6rem;
-      padding: 0.35rem 0.65rem;
+      gap: $space-sm;
+      padding: $space-xs $space-md;
     }
 
     .list-item-icon-section {
-      gap: 0.55rem;
+      gap: $space-sm;
 
       .profile-icon {
         width: 2rem;
@@ -914,26 +899,26 @@ function formatLastUsed(date: string | null | undefined) {
     }
 
     .list-title-actions-row {
-      gap: 0.25rem;
+      gap: $space-xs;
     }
 
     .list-title {
-      gap: 0.5rem;
+      gap: $space-sm;
 
       h3 {
-        font-size: 0.9rem;
+        font-size: $font-sm;
       }
     }
 
     .list-version {
-      font-size: 0.7rem;
-      padding: 0.1rem 0.4rem;
+      font-size: $font-2xs;
+      padding: $space-2xs $space-sm;
     }
 
     .list-play-btn {
       min-width: 3.5rem;
-      padding: 0.35rem 0.6rem;
-      font-size: 0.8rem;
+      padding: $space-xs $space-sm;
+      font-size: $font-xs;
     }
   }
 }
@@ -942,45 +927,45 @@ function formatLastUsed(date: string | null | undefined) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.9rem 1.1rem;
+  gap: $space-lg;
+  padding: $space-lg $space-lg;
 }
 
 .list-item-icon-section {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 
   .profile-icon {
     width: 2.5rem;
     height: 2.5rem;
     border-radius: $radius-md;
     background: $color-surface-1;
-    font-size: 1.25rem;
+    font-size: $font-xl;
   }
 }
 
 .list-play-btn {
   min-width: 4.25rem;
-  padding: 0.5rem 0.8rem;
+  padding: $space-sm $space-md;
   border: none;
   border-radius: $radius-md;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: $font-tracking-wide;
   color: $color-text !important;
-  box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.08);
+  box-shadow: $shadows-2;
   cursor: pointer;
   transition:
-    filter 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    filter $motion-sm $motion-ease-in-out,
+    box-shadow $motion-sm $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
 
   &:hover,
   &:focus-visible {
     filter: brightness(1.08) saturate(1.1);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.15);
+    box-shadow: $shadows-3;
     transform: translateY(-1px);
     outline: none;
   }
@@ -996,14 +981,14 @@ function formatLastUsed(date: string | null | undefined) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 .list-title-actions-row {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 1.5rem;
+  gap: $space-xl;
 }
 
 .list-title {
@@ -1011,7 +996,7 @@ function formatLastUsed(date: string | null | undefined) {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 
   h3 {
     min-width: 0;
@@ -1021,7 +1006,7 @@ function formatLastUsed(date: string | null | undefined) {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: $color-text;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 700;
   }
 }
@@ -1029,14 +1014,14 @@ function formatLastUsed(date: string | null | undefined) {
 .list-version {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 18rem;
-  padding: 0.15rem 0.55rem;
+  max-width: $layout-container-1;
+  padding: $space-2xs $space-sm;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   border-radius: $radius-md;
   background: $color-surface-1;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 500;
 }
 
@@ -1046,7 +1031,7 @@ function formatLastUsed(date: string | null | undefined) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: $space-sm;
 
   .star-btn {
     position: static;
@@ -1062,8 +1047,8 @@ function formatLastUsed(date: string | null | undefined) {
     border-radius: 50%;
     cursor: pointer;
     transition:
-      transform 0.15s ease,
-      background 0.15s ease;
+      transform $motion-sm $motion-ease-in-out,
+      background $motion-sm $motion-ease-in-out;
 
     &:hover,
     &:focus-visible {
@@ -1079,27 +1064,27 @@ function formatLastUsed(date: string | null | undefined) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.3rem;
+  gap: $space-xs;
 
   .list-action-btn {
     flex: 0 0 auto;
     min-height: 2rem;
-    padding: 0.4rem 0.65rem;
+    padding: $space-sm $space-md;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: $space-xs;
     background: transparent;
     border: none;
     border-radius: $radius-md;
     color: $color-text-muted;
-    font-size: 0.78rem;
+    font-size: $font-xs;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
     transition:
-      color 0.13s ease,
-      background 0.13s ease;
+      color $motion-sm $motion-ease-in-out,
+      background $motion-sm $motion-ease-in-out;
 
     &:hover,
     &:focus-visible {
@@ -1124,22 +1109,22 @@ function formatLastUsed(date: string | null | undefined) {
   min-width: 0;
   display: flex;
   align-items: center;
-  margin-top: 0.1rem;
+  margin-top: $space-2xs;
 }
 
 .list-stats-section {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2rem;
+  gap: $space-2xl;
 
   .list-meta-item {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: $space-sm;
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
     white-space: nowrap;
 
     span {
@@ -1159,9 +1144,9 @@ function formatLastUsed(date: string | null | undefined) {
 
 .icon-tooltip {
   position: absolute;
-  left: -0.75rem;
-  top: -1rem;
-  z-index: 10;
+  left: calc(-1 * $space-md);
+  top: calc(-1 * $space-lg);
+  z-index: $layout-z-content;
   margin: 0;
   padding: 0.03em 0.28em;
   opacity: 0;
@@ -1173,32 +1158,32 @@ function formatLastUsed(date: string | null | undefined) {
   font-size: 0.7em;
   font-weight: 500;
   white-space: nowrap;
-  box-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.06);
-  transition: opacity 0.13s ease;
+  box-shadow: $shadows-1;
+  transition: opacity $motion-sm $motion-ease-in-out;
 }
 
 /* Empty, loading, and error states */
 
 .empty-state {
-  padding: 4rem 2rem;
+  padding: $space-4xl $space-2xl;
   text-align: center;
 
   .empty-icon {
-    margin-bottom: 1.5rem;
+    margin-bottom: $space-xl;
     color: $color-text-muted;
   }
 
   h3 {
-    margin: 0 0 1rem;
+    margin: 0 0 $space-lg;
     color: $color-text;
-    font-size: 1.5rem;
+    font-size: $font-2xl;
     font-weight: 600;
   }
 
   p {
-    margin: 0 0 2rem;
+    margin: 0 0 $space-2xl;
     color: $color-text-muted;
-    font-size: 1rem;
+    font-size: $font-md;
   }
 }
 
@@ -1206,8 +1191,8 @@ function formatLastUsed(date: string | null | undefined) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 4rem 2rem;
+  gap: $space-sm;
+  padding: $space-4xl $space-2xl;
   color: $color-text-muted;
 
   :global(.icon) {
@@ -1218,9 +1203,9 @@ function formatLastUsed(date: string | null | undefined) {
 .error-message {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  padding: 1rem;
+  gap: $space-sm;
+  margin-bottom: $space-lg;
+  padding: $space-lg;
   background: color-mix(in srgb, $color-error, transparent 90%);
   border: 1px solid $color-error;
   border-radius: $radius-md;
@@ -1231,33 +1216,33 @@ function formatLastUsed(date: string | null | undefined) {
 
 @media (max-width: 64rem) {
   .list-title-actions-row {
-    gap: 1rem;
+    gap: $space-lg;
   }
 
   .list-inline-actions {
-    gap: 0.1rem;
+    gap: $space-2xs;
 
     .list-action-btn {
-      padding-inline: 0.5rem;
+      padding-inline: $space-sm;
     }
   }
 
   .list-stats-section {
-    gap: 1.25rem;
+    gap: $space-lg;
 
     .list-meta-item {
-      font-size: 0.75rem;
+      font-size: $font-xs;
     }
   }
 }
 
 @media (max-width: 48rem) {
   .profiles-list {
-    padding: 1rem;
+    padding: $space-lg;
   }
 
   .profiles-list.compact {
-    padding: 0.4rem;
+    padding: $space-sm;
   }
 
   .profiles-grid {
@@ -1265,31 +1250,31 @@ function formatLastUsed(date: string | null | undefined) {
   }
 
   .profile-card {
-    padding: 1rem 0.8rem;
+    padding: $space-lg $space-md;
   }
 
   .profile-card.small {
-    padding: 0.8rem;
+    padding: $space-md;
   }
 
   .profile-main {
     grid-template-columns: 4.5rem minmax(0, 1fr);
-    gap: 0.7rem;
+    gap: $space-md;
   }
 
   .profile-actions {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 
     button {
-      font-size: 0.68rem;
+      font-size: $font-2xs;
     }
   }
 
   .list-item-main {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.75rem;
-    padding: 0.75rem;
+    gap: $space-md;
+    padding: $space-md;
   }
 
   .list-item-icon-section {
@@ -1308,14 +1293,14 @@ function formatLastUsed(date: string | null | undefined) {
     .list-item-main {
       flex-direction: row;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.5rem;
+      gap: $space-sm;
+      padding: $space-xs $space-sm;
     }
 
     .list-item-icon-section {
       flex: 0 0 auto;
       justify-content: flex-start;
-      gap: 0.45rem;
+      gap: $space-sm;
 
       .list-play-btn {
         flex: 0 0 auto;
@@ -1326,7 +1311,7 @@ function formatLastUsed(date: string | null | undefined) {
   .list-title-actions-row {
     align-items: flex-start;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: $space-sm;
   }
 
   .list-title {
@@ -1346,19 +1331,19 @@ function formatLastUsed(date: string | null | undefined) {
 
   .list-version-stats-row {
     flex-wrap: wrap;
-    gap: 0.75rem;
+    gap: $space-md;
   }
 
   .list-stats-section {
     flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
+    gap: $space-md $space-xl;
   }
 
   .profile-list-item.compact {
     .list-title-actions-row {
       align-items: center;
       flex-direction: row;
-      gap: 0.25rem;
+      gap: $space-xs;
     }
 
     .list-title {
@@ -1391,7 +1376,7 @@ function formatLastUsed(date: string | null | undefined) {
   .profile-meta-grid {
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.18rem;
+    gap: $space-2xs;
   }
 
   .meta-cell {
@@ -1408,7 +1393,7 @@ function formatLastUsed(date: string | null | undefined) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
     button {
-      font-size: 0.72rem;
+      font-size: $font-xs;
     }
   }
 
@@ -1423,7 +1408,7 @@ function formatLastUsed(date: string | null | undefined) {
   .list-stats-section {
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.35rem;
+    gap: $space-xs;
   }
 
   .list-version-stats-row {
@@ -1442,7 +1427,7 @@ function formatLastUsed(date: string | null | undefined) {
     }
 
     .list-title h3 {
-      font-size: 0.85rem;
+      font-size: $font-sm;
     }
 
     .list-version {
@@ -1465,7 +1450,7 @@ function formatLastUsed(date: string | null | undefined) {
 .profile-card,
 .profile-list-item {
   &.flips {
-    transition: rotate 0.4s ease;
+    transition: rotate $motion-xl $motion-ease-in-out;
   }
 
   &.upside-down {
@@ -1478,6 +1463,30 @@ function formatLastUsed(date: string | null | undefined) {
 
   &.favorite {
     color: $color-warning;
+  }
+}
+
+// Stands out between the dimmed buttons of the other profiles.
+.play-below-icon:disabled:has(.launching),
+.list-play-btn:disabled:has(.launching) {
+  opacity: 1;
+}
+
+.play-label {
+  display: inline-grid;
+  place-items: center;
+
+  // The word and the spinner share one place, so that the button keeps its size.
+  > :global(*) {
+    grid-area: 1 / 1;
+  }
+
+  &.launching .play-text {
+    visibility: hidden;
+  }
+
+  :global(.spin) {
+    animation: spin 1s linear infinite;
   }
 }
 </style>

@@ -22,6 +22,7 @@ import LikedProjects from "./LikedProjects.svelte";
 import ProfilePicker from "./ProfilePicker.svelte";
 import ProjectCompatibilityModal from "./ProjectCompatibilityModal.svelte";
 import ProjectsBrowser from "./ProjectsBrowser.svelte";
+import ProjectUpdatesModal from "./ProjectUpdatesModal.svelte";
 
 let {
   projectType = "mod",
@@ -48,7 +49,8 @@ let validating = $state(false);
 
 let busy = $derived(refreshing || updatingAll || checkingUpdates || validating);
 
-let availableUpdates = $state(0);
+let updates = $state.raw<UpdateMap[]>([]);
+let availableUpdates = $derived(updates.length);
 // If we don't use state the installed cards don't get update border color.
 // eslint-disable-next-line svelte/no-unnecessary-state-wrap
 let availableUpdateKeys = $state<SvelteSet<string>>(new SvelteSet());
@@ -79,7 +81,7 @@ function updateKey(project: KableProject): string {
  * Clears update state for the currently selected view.
  */
 function clearUpdateState(): void {
-  availableUpdates = 0;
+  updates = [];
   availableUpdateKeys = new SvelteSet();
   updateCheckError = false;
 }
@@ -88,7 +90,7 @@ function clearUpdateState(): void {
  * Checks for updates and publishes the result only if it still belongs
  * to the currently selected profile and project type.
  */
-async function refreshUpdateCount(currentProfile: KableProfile | null, requestedType: ProjectType = projectType): Promise<void> {
+async function refreshUpdateCount(currentProfile: KableProfile | null, requestedType: ProjectType = projectType, force = false): Promise<void> {
   if (!currentProfile) {
     if (profileId === null) {
       clearUpdateState();
@@ -97,28 +99,28 @@ async function refreshUpdateCount(currentProfile: KableProfile | null, requested
     return;
   }
 
-  const key = `${currentProfile.id}:${requestedType}`;
+  const key = `${currentProfile.id}:${requestedType}:${force}`;
 
   let request = updateChecksInFlight.get(key);
 
   if (!request) {
-    request = app.projectsService.checkUpdates(currentProfile, requestedType);
+    request = app.projectsService.checkUpdates(currentProfile, requestedType, force);
 
     updateChecksInFlight.set(key, request);
   }
 
   try {
-    const updates = await request;
+    const found = await request;
 
     if (profileId !== currentProfile.id || projectType !== requestedType) {
       return;
     }
 
-    const available = updates.filter((entry) => entry.update !== null);
+    const available = found.filter((entry) => entry.update !== null);
 
     availableUpdateKeys = new SvelteSet(available.map((entry) => updateKey(entry.kable_project)));
 
-    availableUpdates = available.length;
+    updates = available;
     updateCheckError = false;
   } catch (err) {
     if (profileId === currentProfile.id && projectType === requestedType) {
@@ -145,7 +147,7 @@ async function checkForUpdates(): Promise<void> {
   checkingUpdates = true;
 
   try {
-    await refreshUpdateCount(currentProfile, requestedType);
+    await refreshUpdateCount(currentProfile, requestedType, true);
 
     debug("[ProjectsPage] Checked for updates for profile:", currentProfile.id);
   } catch (err) {
@@ -190,7 +192,7 @@ async function refresh(): Promise<void> {
       return;
     }
 
-    await refreshUpdateCount(refreshedProfile, requestedType);
+    await refreshUpdateCount(refreshedProfile, requestedType, true);
 
     debug("[ProjectsPage] Refreshed projects for profile:", requestedProfileId);
   } catch (err) {
@@ -200,7 +202,10 @@ async function refresh(): Promise<void> {
   }
 }
 
-async function updateAll(): Promise<void> {
+/**
+ * Shows the updates that were found, or looks for them when there are none yet.
+ */
+function showUpdates(): void {
   const currentProfile = profile;
   const requestedType = projectType;
 
@@ -209,7 +214,20 @@ async function updateAll(): Promise<void> {
   }
 
   if (availableUpdates === 0) {
-    await checkForUpdates();
+    void checkForUpdates();
+    return;
+  }
+
+  void app.show(ProjectUpdatesModal, {
+    profile: currentProfile,
+    updates,
+    label: projectLabel.toLowerCase(),
+    onUpdate: () => void updateAll(currentProfile, requestedType),
+  });
+}
+
+async function updateAll(currentProfile: KableProfile, requestedType: ProjectType): Promise<void> {
+  if (busy) {
     return;
   }
 
@@ -219,12 +237,6 @@ async function updateAll(): Promise<void> {
 
   try {
     await app.projectsService.updateAll(currentProfile, requestedType);
-
-    if (profileId !== requestedProfileId || projectType !== requestedType) {
-      return;
-    }
-
-    await app.projectsService.load(currentProfile, requestedType, true);
 
     if (profileId !== requestedProfileId || projectType !== requestedType) {
       return;
@@ -401,15 +413,15 @@ $effect(() => {
     <header class="page-header">
       <nav class="navigation" aria-label="Project view">
         <button class="tab-btn" class:active={currentTab === "installed"} type="button" onclick={() => (currentTab = "installed")}>
-          Installed {projectLabel}
+          Installed<span class="tab-project">&nbsp;{projectLabel}</span>
         </button>
 
         <button class="tab-btn" class:active={currentTab === "browse"} type="button" onclick={() => (currentTab = "browse")}>
-          Browse {projectLabel}
+          Browse<span class="tab-project">&nbsp;{projectLabel}</span>
         </button>
 
         <button class="tab-btn" class:active={currentTab === "liked"} type="button" onclick={() => (currentTab = "liked")}>
-          Liked {projectLabel}
+          Liked<span class="tab-project">&nbsp;{projectLabel}</span>
         </button>
       </nav>
 
@@ -426,7 +438,7 @@ $effect(() => {
             >
               <Icon name="check" size="sm" />
 
-              <span>Validate compatibility</span>
+              <span class="action-label">Validate<span class="action-detail">&nbsp;compatibility</span></span>
 
               {#if validating}
                 <span class="update-progress" aria-hidden="true"></span>
@@ -438,13 +450,17 @@ $effect(() => {
             class="update-all-btn"
             class:updating={updatingAll || checkingUpdates}
             type="button"
-            onclick={updateAll}
+            onclick={showUpdates}
             disabled={busy}
-            aria-label={availableUpdates > 0 ? `Update all ${projectLabel.toLowerCase()} (${availableUpdates})` : `Check for ${projectLabel.toLowerCase()} updates`}
-            title={availableUpdates > 0 ? `Update all ${availableUpdates} ${projectLabel.toLowerCase()}` : `Check for ${projectLabel.toLowerCase()} updates`}
+            aria-label={availableUpdates > 0 ? `Show ${projectLabel.toLowerCase()} updates (${availableUpdates})` : `Check for ${projectLabel.toLowerCase()} updates`}
+            title={availableUpdates > 0
+              ? `Show ${availableUpdates} available ${projectLabel.toLowerCase()} ${availableUpdates === 1 ? "update" : "updates"}`
+              : `Check for ${projectLabel.toLowerCase()} updates`}
           >
             {#if availableUpdates > 0}
-              <span>Update all</span>
+              <Icon name="download" size="sm" />
+
+              <span class="action-label">{updatingAll ? "Updating" : "Show updates"}</span>
 
               <span class="update-count">
                 ({availableUpdates})
@@ -454,7 +470,7 @@ $effect(() => {
                 <Icon name="refresh" size="sm" />
               </span>
 
-              <span>
+              <span class="action-label">
                 {updateCheckError ? "Retry update check" : "Check for updates"}
               </span>
             {/if}
@@ -477,21 +493,13 @@ $effect(() => {
             {profile.metadata.name}
           </span>
 
-          <button
-            class="refresh-btn"
-            type="button"
-            onclick={refresh}
-            disabled={busy}
-            class:loading={refreshing}
-            aria-label="Refresh"
-            title="Refresh"
-          >
+          <button class="refresh-btn" type="button" onclick={refresh} disabled={busy} class:loading={refreshing} aria-label="Refresh" title="Refresh">
             <Icon name="refresh" size="sm" />
           </button>
 
-          <button class="launch-btn" type="button" onclick={launch}>
+          <button class="launch-btn" type="button" onclick={launch} aria-label="Launch {profile.metadata.name}" title="Launch {profile.metadata.name}">
             <Icon name="play" size="sm" />
-            <span>Launch</span>
+            <span class="launch-label">Launch</span>
           </button>
         </div>
       {/if}
@@ -535,9 +543,9 @@ $effect(() => {
   border-right: 1px solid $color-border;
   background: $color-surface-1;
   transition:
-    width 180ms ease,
-    min-width 180ms ease,
-    flex-basis 180ms ease;
+    width $motion-md $motion-ease-in-out,
+    min-width $motion-md $motion-ease-in-out,
+    flex-basis $motion-md $motion-ease-in-out;
 
   &.collapsed {
     flex-basis: fit-content;
@@ -564,7 +572,7 @@ $effect(() => {
 
   h2 {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 600;
   }
 
@@ -572,7 +580,7 @@ $effect(() => {
     margin-top: $space-1;
     overflow: hidden;
     color: $color-text-muted;
-    font-size: 0.7rem;
+    font-size: $font-2xs;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -619,6 +627,7 @@ $effect(() => {
 }
 
 .page-header {
+  container: page-header / inline-size;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -630,6 +639,7 @@ $effect(() => {
 
 .navigation {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
 }
 
@@ -643,12 +653,13 @@ $effect(() => {
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: $font-sm;
+  white-space: nowrap;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover {
     background: $color-hover;
@@ -671,6 +682,13 @@ $effect(() => {
   display: flex;
   align-items: center;
   gap: $space-md;
+  min-width: 0;
+
+  // Only the texts about the profile may get shorter.
+  > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
 }
 
 .selected-profile,
@@ -678,7 +696,7 @@ $effect(() => {
   max-width: 220px;
   overflow: hidden;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -701,7 +719,7 @@ $effect(() => {
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -760,7 +778,7 @@ $effect(() => {
     height: 100%;
     background: $color-success;
     content: "";
-    animation: update-progress 1.4s ease-in-out infinite;
+    animation: update-progress 1.4s $motion-ease-in-out infinite;
   }
 }
 
@@ -774,7 +792,7 @@ $effect(() => {
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   cursor: pointer;
 
   &:hover {
@@ -843,7 +861,7 @@ $effect(() => {
   background: transparent;
   color: $color-success;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   cursor: pointer;
 
   &:hover {
@@ -889,22 +907,51 @@ $effect(() => {
       min-width: 60px;
     }
   }
+}
 
-  .page-header {
-    align-items: stretch;
-    flex-direction: column;
+// The header leaves out the least important things first when it gets narrower.
+@container page-header (max-width: 1160px) {
+  .selected-profile {
+    display: none;
   }
+}
 
-  .navigation {
-    width: 100%;
+@container page-header (max-width: 1040px) {
+  .projects-count {
+    display: none;
   }
+}
 
-  .tab-btn {
-    flex: 1;
+@container page-header (max-width: 900px) {
+  .tab-project,
+  .action-detail {
+    display: none;
   }
 
   .profile-actions {
-    justify-content: space-between;
+    gap: $space-sm;
+  }
+}
+
+@container page-header (max-width: 680px) {
+  .action-label {
+    display: none;
+  }
+}
+
+@container page-header (max-width: 460px) {
+  .launch-label {
+    display: none;
+  }
+
+  .tab-btn,
+  .update-all-btn,
+  .launch-btn {
+    padding-inline: $space-sm;
+  }
+
+  .profile-actions {
+    gap: 0;
   }
 }
 </style>

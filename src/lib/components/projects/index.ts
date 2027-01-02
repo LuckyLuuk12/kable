@@ -9,4 +9,6 @@ export { default as ProjectGalleryModal } from "./ProjectGalleryModal.svelte";
 export { default as ProjectModal } from "./ProjectModal.svelte";
 export { default as ProjectsBrowser } from "./ProjectsBrowser.svelte";
 export { default as ProjectsPage } from "./ProjectsPage.svelte";
+export { default as ProjectUpdateRow } from "./ProjectUpdateRow.svelte";
+export { default as ProjectUpdatesModal } from "./ProjectUpdatesModal.svelte";
 export { default as ProjectVersionsModal } from "./ProjectVersionsModal.svelte";

@@ -176,7 +176,7 @@ Packs that ship with Kable are in `static/sounds/packs/<folder>/`, in the same f
 - The `menu` playlist starts by itself, and fades out while Kable is not in focus.
 - The music and sounds of the current packs are synthesized by `npm run generate:sounds`, from original or public-domain melodies (needs `ffmpeg`).
 
-To try an event on any day, set `advanced.extra.fun` to its ID in `src/lib/events/calendar.ts`. This works right away, and also replaces a pack that you chose.
+To try an event on any day, set `advanced.extra.fun` to its ID in `src/lib/events/calendar.ts`. This works right away, and also replaces a pack that you chose. Any other value, such as `none`, turns all events off.
 
 ### Custom Soundpacks
 

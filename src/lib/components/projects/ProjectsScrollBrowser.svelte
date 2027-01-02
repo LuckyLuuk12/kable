@@ -733,7 +733,7 @@ $effect(() => {
   gap: $space-sm;
   min-height: 240px;
   color: $color-text-muted;
-  font-size: 0.85rem;
+  font-size: $font-sm;
 }
 
 .error {
@@ -742,11 +742,11 @@ $effect(() => {
   justify-content: space-between;
   gap: $space-md;
   padding: $space-md;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  border: 1px solid color-mix(in srgb, $color-error 35%, transparent);
   border-radius: $radius-md;
-  background: rgba(239, 68, 68, 0.08);
+  background: color-mix(in srgb, $color-error 8%, transparent);
   color: $color-error;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .error button {
@@ -756,7 +756,7 @@ $effect(() => {
   background: $color-surface-2;
   color: $color-text;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -781,7 +781,7 @@ $effect(() => {
   min-height: 52px;
   padding: $space-md 0;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .loading-indicator {

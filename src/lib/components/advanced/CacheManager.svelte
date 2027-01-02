@@ -381,7 +381,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   align-items: center;
   gap: $space-xs;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
 }
 
 .overview {
@@ -398,7 +398,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 .namespace-size {
   flex-shrink: 0;
   color: $color-text-muted;
-  font-size: 0.73rem;
+  font-size: $font-xs;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -409,11 +409,11 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   gap: $space-sm;
   min-width: 0;
   color: $color-text-muted;
-  font-size: 0.78rem;
+  font-size: $font-xs;
 
   strong {
     color: $color-text;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -450,9 +450,9 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   font: inherit;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:focus-visible {
     outline: 2px solid $color-focus;
@@ -468,7 +468,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 .secondary-btn,
 .danger-btn {
   padding: $space-sm $space-md;
-  font-size: 0.78rem;
+  font-size: $font-xs;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -485,7 +485,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
 .danger-btn {
   background: $color-error;
-  color: white;
+  color: $color-text;
 
   &:hover:not(:disabled) {
     filter: brightness(1.08);
@@ -521,7 +521,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   display: flex;
   align-items: center;
   gap: $space-sm;
-  width: min(100%, 460px);
+  width: min(100%, $layout-container-3);
   padding: $space-sm $space-md;
   border: 1px solid $color-border-muted;
   border-radius: $radius-md;
@@ -541,7 +541,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
     background: transparent;
     color: $color-text;
     font: inherit;
-    font-size: 0.82rem;
+    font-size: $font-sm;
 
     &::placeholder {
       color: $color-text-muted;
@@ -558,7 +558,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 .result-count {
   flex-shrink: 0;
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-variant-numeric: tabular-nums;
 }
 
@@ -601,7 +601,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
 .namespace-name {
   overflow: hidden;
-  font-size: 0.82rem;
+  font-size: $font-sm;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -609,11 +609,11 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
 .entry-count {
   flex-shrink: 0;
-  padding: 2px 7px;
+  padding: $space-2xs $space-sm;
   border-radius: $radius-sm;
   background: $color-surface-1;
   color: $color-text-muted;
-  font-size: 0.68rem;
+  font-size: $font-2xs;
 }
 
 .entry-list {
@@ -642,8 +642,8 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   padding: $space-xs;
   background: transparent;
   color: $color-text;
-  font-family: monospace;
-  font-size: 0.76rem;
+  font-family: $font-mono;
+  font-size: $font-xs;
   text-align: left;
   cursor: copy;
 
@@ -661,7 +661,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 .entry-size {
   flex-shrink: 0;
   color: $color-text-muted;
-  font-size: 0.73rem;
+  font-size: $font-xs;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -688,21 +688,21 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
 
   h2 {
     color: $color-text;
-    font-size: 0.95rem;
+    font-size: $font-md;
   }
 }
 
 .footer-hint {
   margin: 0;
   color: $color-text-muted;
-  font-size: 0.72rem;
+  font-size: $font-xs;
 }
 
 .copy-notification {
   position: fixed;
   right: $space-xl;
   bottom: $space-xl;
-  z-index: 1001;
+  z-index: calc($layout-z-modal + 1);
   display: flex;
   align-items: center;
   gap: $space-sm;
@@ -711,8 +711,8 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   border-radius: $radius-md;
   background: $color-surface-2;
   color: $color-success;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
-  font-size: 0.82rem;
+  box-shadow: $shadows-3;
+  font-size: $font-sm;
 }
 
 @media (max-width: 900px) {
@@ -769,7 +769,7 @@ function namespaceEntries(namespace: string): CacheEntryInfo[] {
   }
 
   .entry-size {
-    font-size: 0.68rem;
+    font-size: $font-2xs;
   }
 }
 </style>

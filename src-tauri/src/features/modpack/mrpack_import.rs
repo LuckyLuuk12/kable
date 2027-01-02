@@ -10,6 +10,7 @@ use std::{
     fs::File,
     io::Write,
     path::{Component, Path, PathBuf},
+    sync::LazyLock,
     time::Duration,
 };
 
@@ -17,20 +18,23 @@ use crate::{
     features::{
         launcher::runtime::ensure_runtime_dir,
         projects::{
-            management::{add_project, get_installed_project},
+            catalog,
+            management::{add_project, get_installed_file},
             smart::normalize_loader,
         },
     },
-    integrations::modrinth::{ferinth_client::get_project, mrpack},
+    integrations::modrinth::mrpack,
     system::{
         activity, download,
         fs::{ensure_directory_without_symlinks, ensure_target_is_not_symlink, validate_relative_path},
+        net,
     },
     Logger,
 };
 
-/// Modpack files installed at the same time.
-const CONCURRENT_FILES: usize = 8;
+/// Downloads modpack files, and refuses redirects away from HTTPS.
+static HTTPS_CLIENT: LazyLock<reqwest::Client> =
+    LazyLock::new(|| https_download_client().expect("the HTTP client configuration is static and valid"));
 
 /// Import a Modrinth modpack into a candidate Kable profile.
 ///
@@ -72,9 +76,14 @@ pub async fn import_mrpack(archive_path: impl AsRef<Path>, mut profile: KablePro
 
     activity::plan(files.len(), files.iter().filter_map(|file| file.file_size).sum());
 
+    // Loads what is needed from Modrinth at once. Files that aren't found are downloaded directly.
+    let (project_ids, version_ids) =
+        files.iter().filter_map(|file| file.downloads.iter().find_map(|url| parse_modrinth_cdn_url(url))).unzip();
+    tokio::join!(catalog::get_details(project_ids, catalog::Freshness::Cached), catalog::get_versions(version_ids));
+
     // Collected first, because the compiler can't prove that a stream with a borrowing closure is `Send`.
     let installs: Vec<_> = files.into_iter().map(|file| install_manifest_file(&profile.id, file, &runtime_dir)).collect();
-    let installed: Vec<Option<(ProjectType, String)>> = stream::iter(installs).buffered(CONCURRENT_FILES).try_collect().await?;
+    let installed: Vec<Option<(ProjectType, String)>> = stream::iter(installs).buffered(net::max_downloads()).try_collect().await?;
 
     for (project_type, filename) in installed.into_iter().flatten() {
         enable_profile_project(&mut profile, project_type, &filename);
@@ -195,7 +204,7 @@ async fn try_install_managed_project(
         return Ok(None);
     };
 
-    let project = match get_project(project_id).await {
+    let project = match catalog::get_project_with_version(project_id, version_id).await {
         Ok(project) => project,
         Err(error) => {
             Logger::debug_global(
@@ -229,8 +238,8 @@ async fn try_install_managed_project(
     }
 
     // Reuse an identical installation when it already exists.
-    if let Some(installed) = get_installed_project(project_type, &filename).await? {
-        if installed.project.project_id == project_id && installed.version_id == version_id {
+    if let Some(installed) = get_installed_file(project_type, &filename).await? {
+        if installed.project_id == project_id && installed.version_id == version_id {
             activity::skip(file.file_size);
 
             return Ok(Some((project_type, installed.filename)));
@@ -315,7 +324,6 @@ async fn install_direct_file(file: &ModpackFile, runtime_dir: &Path) -> Result<(
     let target = runtime_dir.join(relative_path);
 
     let file_name = file.path.rsplit('/').next().unwrap_or(&file.path);
-    let client = https_download_client()?;
     let mut last_error = None;
 
     // Try the declared mirrors in order. A failed download or hash check on
@@ -328,7 +336,8 @@ async fn install_direct_file(file: &ModpackFile, runtime_dir: &Path) -> Result<(
                 return Err("Modpack file downloads must use HTTPS".to_string());
             }
 
-            let response = client
+            let _permit = net::download_permit().await;
+            let response = HTTPS_CLIENT
                 .get(parsed_url)
                 .send()
                 .await
@@ -543,6 +552,7 @@ pub async fn download_mrpack_archive(url: &str) -> Result<PathBuf, String> {
             }
 
             transfer.advance(chunk.len());
+            net::pace_download(chunk.len()).await;
 
             output.write_all(&chunk).await.map_err(|error| format!("Failed to write temporary modpack archive: {error}"))?;
         }

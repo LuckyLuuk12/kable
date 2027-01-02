@@ -73,24 +73,24 @@ $effect(() => {
 
 <style lang="scss">
 .app-title {
-  font-size: 1.1rem;
+  font-size: $font-lg;
   font-weight: 600;
   color: $color-text;
-  letter-spacing: 0.02em;
-  margin-left: 0.25rem;
+  letter-spacing: $font-tracking-wide;
+  margin-left: $space-xs;
   white-space: nowrap;
 }
 
 .splash {
   color: #ffff55;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   font-weight: 700;
   text-shadow: 1px 1px 0 #3f3f15;
   white-space: nowrap;
   transform: rotate(-4deg);
 
   &.bouncing {
-    animation: bounce 0.5s ease-in-out infinite alternate;
+    animation: bounce 0.5s $motion-ease-in-out infinite alternate;
   }
 
   @media (max-width: 600px) {

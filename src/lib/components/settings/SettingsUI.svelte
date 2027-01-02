@@ -122,7 +122,7 @@ $effect(() => {
 .settings-content {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2rem;
+  gap: $space-2xl;
 
   width: 100%;
   height: calc(100vh - 3 * $space-md);
@@ -135,18 +135,18 @@ $effect(() => {
 .mini-nav {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: $space-xs;
 
   align-self: center;
 
   min-width: 9rem;
-  padding: 0.5rem;
+  padding: $space-sm;
 
   border: 1px solid $color-border-muted;
   border-radius: $radius-xl;
 
   background: color-mix(in srgb, $color-surface-1 70%, transparent);
-  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.06);
+  box-shadow: $shadows-2;
 }
 
 .mini-nav a {
@@ -156,20 +156,20 @@ $effect(() => {
   align-items: center;
 
   min-height: 2.25rem;
-  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  padding: $space-sm $space-md $space-sm $space-lg;
 
   border-radius: $radius-md;
 
   color: $color-text-muted;
   text-decoration: none;
 
-  font-size: 0.875rem;
+  font-size: $font-sm;
   font-weight: 500;
 
   transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
+    background $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out,
+    transform $motion-md $motion-ease-in-out;
 
   &::before {
     content: "";
@@ -181,7 +181,7 @@ $effect(() => {
     width: 0.2rem;
     height: 0.4rem;
 
-    border-radius: 999px;
+    border-radius: $radius-round;
 
     background: $color-accent;
 
@@ -189,9 +189,9 @@ $effect(() => {
     transform: translateY(-50%) scaleY(0.5);
 
     transition:
-      opacity 0.2s ease,
-      height 0.2s ease,
-      transform 0.2s ease;
+      opacity $motion-md $motion-ease-in-out,
+      height $motion-md $motion-ease-in-out,
+      transform $motion-md $motion-ease-in-out;
   }
 
   &:hover {
@@ -224,7 +224,7 @@ $effect(() => {
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: $space-lg;
 
   min-width: 0;
   min-height: 0;
@@ -234,6 +234,6 @@ $effect(() => {
 }
 
 .settings > section {
-  scroll-margin-top: 1rem;
+  scroll-margin-top: $space-lg;
 }
 </style>

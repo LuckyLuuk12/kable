@@ -22,18 +22,22 @@ let { children }: { children: Snippet } = $props();
 // Navigation items - conditionally include logs based on settings.
 // Each page has its own icon color, close to that of its emoji, to find it at a glance.
 let navItems = $derived([
-  { path: "/", label: "Home", icon: "home", color: "#f87171" },
-  { path: "/profiles", label: "Profiles", icon: "minecraft", color: "#a78bfa" },
-  { path: "/mods", label: "Mods", icon: "mods", color: "#4ade80" },
-  { path: "/resourcepacks", label: "Resource Packs", icon: "image", color: "#fb923c" },
-  { path: "/shaders", label: "Shaders", icon: "shaders", color: "#facc15" },
+  { path: "/", label: "Home", icon: "home", color: "var(--color-red)" },
+  { path: "/profiles", label: "Profiles", icon: "minecraft", color: "var(--color-purple)" },
+  { path: "/mods", label: "Mods", icon: "mods", color: "var(--color-green)" },
+  { path: "/resourcepacks", label: "Resource Packs", icon: "image", color: "var(--color-orange)" },
+  { path: "/shaders", label: "Shaders", icon: "shaders", color: "var(--color-yellow)" },
   // { path: '/resources', label: 'Resources', icon: 'resources' },
-  { path: "/worlds", label: "Worlds", icon: "world", color: "#60a5fa" },
-  { path: "/skins", label: "Skins", icon: "profile", color: "#f472b6" },
+  { path: "/worlds", label: "Worlds", icon: "world", color: "var(--color-blue)" },
+  { path: "/skins", label: "Skins", icon: "profile", color: "var(--color-pink)" },
   // Only show logs if enabled in settings (default: true for developers)
-  ...(app.customizationService.settings?.advanced?.enable_advanced_features !== false ? [{ path: "/logs", label: "Logs", icon: "terminal", color: "#22d3ee" }] : []),
+  ...(app.customizationService.settings?.advanced?.enable_advanced_features !== false
+    ? [{ path: "/logs", label: "Logs", icon: "terminal", color: "var(--color-cyan)" }]
+    : []),
   // Only show advanced page if enabled in settings (default: false)
-  ...(app.customizationService.settings?.advanced?.enable_advanced_features === true ? [{ path: "/advanced", label: "Advanced", icon: "wrench", color: "#94a3b8" }] : []),
+  ...(app.customizationService.settings?.advanced?.enable_advanced_features === true
+    ? [{ path: "/advanced", label: "Advanced", icon: "wrench", color: "var(--color-gray)" }]
+    : []),
 ]);
 
 // State for navigation collapse
@@ -223,7 +227,7 @@ onDestroy(() => {
         href={resolve("/settings")}
         class="nav-item settings-item"
         class:active={currentPath === "/settings"}
-        style:--nav-icon-color="#b8b5d6"
+        style:--nav-icon-color="var(--color-gray)"
         data-title="Settings"
         aria-label="Settings"
       >
@@ -262,35 +266,35 @@ onDestroy(() => {
   border-right: 1px solid $color-border;
   display: flex;
   flex-direction: column;
-  padding: 0.25rem;
-  transition: width 0.3s ease;
+  padding: $space-xs;
+  transition: width $motion-xl $motion-ease-in-out;
   resize: horizontal;
 
   &.collapsed {
     width: 3.5rem;
 
     .hamburger-btn {
-      margin: 0 -0.25rem;
+      margin: 0 calc(-1 * $space-xs);
     }
     .header-section > .user-profile {
-      margin: 0 0.25rem;
+      margin: 0 $space-xs;
     }
   }
 }
 
 .header-section {
-  margin-bottom: 1rem;
+  margin-bottom: $space-lg;
 
   .user-profile {
-    margin-left: 0.5rem;
+    margin-left: $space-sm;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: $space-md;
     padding: 0;
-    border-radius: var(--border-radius);
+    border-radius: $radius-md;
     text-decoration: none;
-    color: var(--text);
-    transition: all 0.2s ease;
+    color: $color-text;
+    transition: all $motion-md $motion-ease-in-out;
     cursor: pointer;
 
     &:hover,
@@ -301,15 +305,15 @@ onDestroy(() => {
     }
 
     .user-avatar {
-      margin-top: 0.5rem;
+      margin-top: $space-sm;
       width: 2.5rem;
       height: 2.5rem;
       border-radius: 40%;
-      background: color-mix(in srgb, $color-accent, 10%, transparent);
+      background: color-mix(in srgb, $color-accent 10%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--text-white);
+      color: $color-text;
       flex-shrink: 0;
       overflow: hidden;
       position: relative;
@@ -326,7 +330,7 @@ onDestroy(() => {
 
       .app-title {
         margin: 0;
-        font-size: 1rem;
+        font-size: $font-md;
         font-weight: 800;
         color: $color-accent;
         white-space: nowrap;
@@ -335,8 +339,8 @@ onDestroy(() => {
       }
 
       .app-subtitle {
-        font-size: 0.65rem;
-        color: var(--placeholder);
+        font-size: $font-2xs;
+        color: $color-text-muted;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -346,16 +350,16 @@ onDestroy(() => {
 }
 
 .hamburger-section {
-  margin-bottom: 1.5rem;
+  margin-bottom: $space-xl;
 
   .hamburger-btn {
     background: transparent;
     border: none;
-    border-radius: var(--border-radius);
-    padding: 0 0.75rem;
-    color: var(--text);
+    border-radius: $radius-md;
+    padding: 0 $space-md;
+    color: $color-text;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all $motion-md $motion-ease-in-out;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -371,18 +375,18 @@ onDestroy(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: $space-sm;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--border-radius);
+  gap: $space-md;
+  padding: $space-md $space-lg;
+  border-radius: $radius-md;
   text-decoration: none;
-  color: var(--text);
-  transition: all 0.2s ease;
+  color: $color-text;
+  transition: all $motion-md $motion-ease-in-out;
   position: relative;
 
   &:hover {
@@ -390,9 +394,9 @@ onDestroy(() => {
   }
 
   &.active {
-    background: linear-gradient(155deg, #{"color-mix(in srgb, $color-accent 15%, transparent)"}, #{"color-mix(in srgb, $color-accent 1%, transparent)"});
+    background: linear-gradient(155deg, color-mix(in srgb, $color-accent 15%, transparent), color-mix(in srgb, $color-accent 1%, transparent));
     backdrop-filter: blur(15px);
-    color: var(--text-white);
+    color: $color-text;
   }
 
   // Emoji bring their own colors and ignore this one
@@ -415,7 +419,7 @@ onDestroy(() => {
   // Collapsed state - center icons and show tooltips
   .sidebar.collapsed & {
     justify-content: center;
-    padding: 0.75rem;
+    padding: $space-md;
 
     // tooltip handled by JS-controlled .nav-tooltip element
   }
@@ -433,7 +437,7 @@ onDestroy(() => {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  transition: margin-left 0.3s ease;
+  transition: margin-left $motion-xl $motion-ease-in-out;
 
   // Keeps the event background behind the page, but in front of the background color.
   &.festive {
@@ -449,9 +453,9 @@ onDestroy(() => {
     left: 0;
     top: 0;
     height: 100vh;
-    z-index: 1000;
+    z-index: $layout-z-modal;
     transform: translateX(-100%);
-    transition: transform 0.3s ease;
+    transition: transform $motion-xl $motion-ease-in-out;
 
     &:not(.collapsed) {
       transform: translateX(0);
@@ -475,11 +479,11 @@ onDestroy(() => {
       left: 0;
       right: 0;
       bottom: 0;
-      background: rgba(0, 0, 0, 0.5);
-      z-index: 10;
+      background: $color-overlay;
+      z-index: $layout-z-content;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.3s ease;
+      transition: opacity $motion-xl $motion-ease-in-out;
     }
 
     &.nav-open::before {
@@ -497,15 +501,15 @@ onDestroy(() => {
   top: 0;
   background: $color-background;
   color: $color-text;
-  padding: 0.375rem 0.6rem;
-  border-radius: calc(var(--radius-md) * 0.85);
-  font-size: 0.875rem;
+  padding: $space-xs $space-sm;
+  border-radius: calc($radius-md * 0.85);
+  font-size: $font-sm;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
+    opacity $motion-sm $motion-ease-in-out,
+    transform $motion-sm $motion-ease-in-out;
   border: 1px solid $color-border;
   z-index: 2147483647;
 }

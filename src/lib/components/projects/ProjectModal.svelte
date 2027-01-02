@@ -16,6 +16,7 @@ independently decide whether a newer compatible version exists.
 -->
 <script lang="ts">
 import { app, ProjectVersionsModal, type KableProfile, type Project, type ProjectVersion } from "#lib";
+import { untrack } from "svelte";
 
 let {
   profile = null,
@@ -28,6 +29,39 @@ let {
 let installing = $state(false);
 let checkingUpdate = $state(false);
 let updateAvailable = $state(false);
+let projectId = $derived(project.project_id);
+
+/**
+ * Every version of the project. Lists only know the installed one.
+ */
+let versions = $state.raw<ProjectVersion[]>([]);
+let versionsState = $state<"loading" | "ready" | "failed">("loading");
+
+$effect(() => {
+  // Only another project needs other versions, not another object for the same one.
+  void projectId;
+  let cancelled = false;
+
+  versionsState = "loading";
+
+  app.projectsService
+    .getVersions(untrack(() => project))
+    .then((loaded) => {
+      if (!cancelled) {
+        versions = loaded;
+        versionsState = "ready";
+      }
+    })
+    .catch(() => {
+      if (!cancelled) {
+        versionsState = "failed";
+      }
+    });
+
+  return () => {
+    cancelled = true;
+  };
+});
 
 /**
  * Installed project metadata for the currently selected profile.
@@ -49,7 +83,7 @@ let installedVersion = $derived.by<ProjectVersion | null>(() => {
   }
 
   return (
-    project.versions.find((version) => version.id === installedProject.version_id) ??
+    versions.find((version) => version.id === installedProject.version_id) ??
     installedProject.project.versions.find((version) => version.id === installedProject.version_id) ??
     null
   );
@@ -94,12 +128,12 @@ let installedMinecraftMatchesProfile = $derived.by(() => {
  * version from checkUpdate(), allowing this frontend-side resolution to be
  * removed as well.
  */
-let latestCompatibleVersion = $derived(profile ? app.projectsService.getLatestCompatibleVersion(profile, project) : null);
+let latestCompatibleVersion = $derived(profile ? app.projectsService.getLatestCompatibleVersion(profile, { ...project, versions }) : null);
 
 /**
  * Latest release of the project, irrespective of profile compatibility.
  */
-let latestVersion = $derived([...project.versions].sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime())[0] ?? null);
+let latestVersion = $derived([...versions].sort((a, b) => new Date(b.date_published).getTime() - new Date(a.date_published).getTime())[0] ?? null);
 
 /**
  * Whether the exact installed version itself works with the selected profile.
@@ -268,7 +302,7 @@ function getLoaderState(loader: string): "success" | "warning" | "error" | "neut
 
   const isProfileLoader = normalizedLoader === profileLoader;
 
-  const supportsProfileVersion = project.versions.some(
+  const supportsProfileVersion = versions.some(
     (version) =>
       version.game_versions.includes(profileMinecraftVersion ?? "") && version.loaders.some((versionLoader) => normalizeLoader(versionLoader) === normalizedLoader),
   );
@@ -287,13 +321,13 @@ function getLoaderState(loader: string): "success" | "warning" | "error" | "neut
 /**
  * All loaders represented by project versions.
  */
-let supportedLoaders = $derived(Array.from(new Set(project.versions.flatMap((version) => version.loaders))));
+let supportedLoaders = $derived(Array.from(new Set(versions.flatMap((version) => version.loaders))));
 
 /**
  * All Minecraft versions represented by project versions.
  */
 let supportedMinecraftVersions = $derived(
-  Array.from(new Set(project.versions.flatMap((version) => version.game_versions))).sort((a, b) =>
+  Array.from(new Set(versions.flatMap((version) => version.game_versions))).sort((a, b) =>
     b.localeCompare(a, undefined, {
       numeric: true,
       sensitivity: "base",
@@ -310,7 +344,7 @@ let profileMinecraftLoaders = $derived.by(() => {
     return [];
   }
 
-  return Array.from(new Set(project.versions.filter((version) => version.game_versions.includes(profileMinecraftVersion)).flatMap((version) => version.loaders)));
+  return Array.from(new Set(versions.filter((version) => version.game_versions.includes(profileMinecraftVersion)).flatMap((version) => version.loaders)));
 });
 
 let categories = $derived(project.display_categories?.length ? project.display_categories : (project.categories ?? []));
@@ -338,7 +372,7 @@ async function install() {
 
       await app.projectsService.update(profile, installedProject, latestCompatibleVersion.id);
     } else {
-      await app.projectsService.install(profile, project, latestCompatibleVersion.id);
+      await app.projectsService.install(profile, { ...project, versions: [latestCompatibleVersion] }, latestCompatibleVersion.id);
     }
   } finally {
     installing = false;
@@ -599,6 +633,26 @@ function openModrinth() {
               {/if}
             </div>
           </div>
+        {:else if versionsState === "loading"}
+          <div class="next-version checking">
+            <div>
+              <span class="label">Compatibility</span>
+
+              <strong>Loading versions...</strong>
+            </div>
+          </div>
+        {:else if versionsState === "failed"}
+          <div class="status-card incompatible">
+            <div class="status-main">
+              <div class="status-icon">!</div>
+
+              <div class="status-copy">
+                <strong>The versions couldn't be loaded</strong>
+
+                <span>Check your connection and open this project again.</span>
+              </div>
+            </div>
+          </div>
         {:else}
           <div class="status-card incompatible">
             <div class="status-main">
@@ -622,7 +676,7 @@ function openModrinth() {
 
         {#if projectSupportsProfile}
           <span class="section-state success"> Compatible version available </span>
-        {:else if profile}
+        {:else if profile && versionsState === "ready"}
           <span class="section-state error"> No compatible version </span>
         {/if}
       </div>
@@ -651,8 +705,14 @@ function openModrinth() {
             <div>
               <span class="label"> Available for this Minecraft version </span>
 
-              <strong class:success={profileMinecraftLoaders.length > 0} class:error={profileMinecraftLoaders.length === 0}>
-                {profileMinecraftLoaders.length ? profileMinecraftLoaders.map(formatLoader).join(", ") : "None"}
+              <strong class:success={profileMinecraftLoaders.length > 0} class:error={versionsState === "ready" && profileMinecraftLoaders.length === 0}>
+                {profileMinecraftLoaders.length
+                  ? profileMinecraftLoaders.map(formatLoader).join(", ")
+                  : versionsState === "ready"
+                    ? "None"
+                    : versionsState === "loading"
+                      ? "Loading..."
+                      : "Unknown"}
               </strong>
             </div>
           {/if}
@@ -743,8 +803,14 @@ function openModrinth() {
         <h3>Versions</h3>
 
         <span class="version-count">
-          {project.versions.length}
-          {project.versions.length === 1 ? "release" : "releases"}
+          {#if versionsState === "loading"}
+            Loading...
+          {:else if versionsState === "failed"}
+            Unavailable
+          {:else}
+            {versions.length}
+            {versions.length === 1 ? "release" : "releases"}
+          {/if}
         </span>
       </div>
 
@@ -973,7 +1039,7 @@ function openModrinth() {
   width: 100%;
   height: 100%;
   color: $color-text-muted;
-  font-size: 1.8rem;
+  font-size: $font-3xl;
   font-weight: 600;
 }
 
@@ -992,7 +1058,7 @@ function openModrinth() {
 
   h2 {
     margin: 0;
-    font-size: 1.35rem;
+    font-size: $font-xl;
     font-weight: 650;
   }
 }
@@ -1000,7 +1066,7 @@ function openModrinth() {
 .author {
   margin-top: $space-xs;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 
   strong {
     color: $color-accent;
@@ -1013,7 +1079,7 @@ function openModrinth() {
   border-radius: $radius-round;
   background: $color-surface-3;
   color: $color-accent;
-  font-size: 0.62rem;
+  font-size: $font-2xs;
   font-weight: 600;
 }
 
@@ -1023,7 +1089,7 @@ function openModrinth() {
   gap: $space-lg;
   margin-top: $space-md;
   color: $color-text-muted;
-  font-size: 0.68rem;
+  font-size: $font-2xs;
 
   strong {
     color: $color-text;
@@ -1046,7 +1112,7 @@ function openModrinth() {
 
   h3 {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: $font-sm;
     font-weight: 650;
   }
 }
@@ -1062,11 +1128,11 @@ function openModrinth() {
 .version-count,
 .gallery-count {
   color: $color-text-muted;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
 }
 
 .section-state {
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 600;
 
   &.success {
@@ -1080,16 +1146,16 @@ function openModrinth() {
 
 .label {
   color: $color-text-muted;
-  font-size: 0.6rem;
-  letter-spacing: 0.04em;
+  font-size: $font-2xs;
+  letter-spacing: $font-tracking-wide;
   text-transform: uppercase;
 }
 
 .description {
   margin: 0;
   color: $color-text-muted;
-  font-size: 0.82rem;
-  line-height: 1.5;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 }
 
 .status-card {
@@ -1102,22 +1168,22 @@ function openModrinth() {
   background: $color-surface-2;
 
   &.compatible {
-    border-color: rgba(34, 197, 94, 0.45);
+    border-color: color-mix(in srgb, $color-success 45%, transparent);
   }
 
   &.incompatible {
-    border-color: rgba(239, 68, 68, 0.45);
+    border-color: color-mix(in srgb, $color-error 45%, transparent);
   }
 
   &.not-installed {
-    border-color: rgba(59, 130, 246, 0.35);
+    border-color: color-mix(in srgb, $color-info 35%, transparent);
   }
 
   p {
     margin: 0;
     color: $color-text-muted;
-    font-size: 0.72rem;
-    line-height: 1.45;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
 }
 
@@ -1136,22 +1202,22 @@ function openModrinth() {
   height: 30px;
   border-radius: 50%;
   background: $color-surface-3;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   font-weight: 700;
 }
 
 .compatible .status-icon {
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, $color-success 12%, transparent);
   color: $color-success;
 }
 
 .incompatible .status-icon {
-  background: rgba(239, 68, 68, 0.12);
+  background: color-mix(in srgb, $color-error 12%, transparent);
   color: $color-error;
 }
 
 .not-installed .status-icon {
-  background: rgba(59, 130, 246, 0.12);
+  background: color-mix(in srgb, $color-info 12%, transparent);
   color: $color-accent;
 }
 
@@ -1162,13 +1228,13 @@ function openModrinth() {
   min-width: 0;
 
   strong {
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 650;
   }
 
   span {
     color: $color-text-muted;
-    font-size: 0.7rem;
+    font-size: $font-2xs;
   }
 }
 
@@ -1186,14 +1252,14 @@ function openModrinth() {
 
   strong {
     overflow-wrap: anywhere;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
   small {
     color: $color-text-muted;
-    font-size: 0.62rem;
-    line-height: 1.35;
+    font-size: $font-2xs;
+    line-height: $font-line-tight;
   }
 
   .match {
@@ -1223,12 +1289,12 @@ function openModrinth() {
   }
 
   strong {
-    font-size: 0.82rem;
+    font-size: $font-sm;
   }
 
   > div > span:last-child {
     color: $color-text-muted;
-    font-size: 0.65rem;
+    font-size: $font-2xs;
   }
 
   &.checking {
@@ -1243,7 +1309,7 @@ function openModrinth() {
 .update-label {
   flex: 0 0 auto;
   color: $color-warning;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
   font-weight: 600;
 }
 
@@ -1252,7 +1318,7 @@ function openModrinth() {
   align-items: center;
   gap: $space-sm;
   color: $color-success;
-  font-size: 0.7rem;
+  font-size: $font-2xs;
 }
 
 .profile-target {
@@ -1273,7 +1339,7 @@ function openModrinth() {
 
   strong {
     overflow-wrap: anywhere;
-    font-size: 0.8rem;
+    font-size: $font-xs;
   }
 
   strong.success {
@@ -1306,36 +1372,36 @@ function openModrinth() {
   border-radius: $radius-round;
   background: $color-surface-2;
   color: $color-text-muted;
-  font-size: 0.68rem;
+  font-size: $font-2xs;
 
   &.success {
-    border-color: rgba(34, 197, 94, 0.5);
-    background: rgba(34, 197, 94, 0.1);
+    border-color: color-mix(in srgb, $color-success 50%, transparent);
+    background: color-mix(in srgb, $color-success 10%, transparent);
     color: $color-success;
   }
 
   &.warning {
-    border-color: rgba(245, 158, 11, 0.5);
-    background: rgba(245, 158, 11, 0.1);
+    border-color: color-mix(in srgb, $color-warning 50%, transparent);
+    background: color-mix(in srgb, $color-warning 10%, transparent);
     color: $color-warning;
   }
 
   &.error {
-    border-color: rgba(239, 68, 68, 0.5);
-    background: rgba(239, 68, 68, 0.1);
+    border-color: color-mix(in srgb, $color-error 50%, transparent);
+    background: color-mix(in srgb, $color-error 10%, transparent);
     color: $color-error;
   }
 
   &.profile-version {
-    border-color: rgba(34, 197, 94, 0.45);
-    background: rgba(34, 197, 94, 0.08);
+    border-color: color-mix(in srgb, $color-success 45%, transparent);
+    background: color-mix(in srgb, $color-success 8%, transparent);
     color: $color-success;
     font-weight: 600;
   }
 }
 
 .tag-note {
-  font-size: 0.52rem;
+  font-size: $font-2xs;
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -1355,7 +1421,7 @@ function openModrinth() {
   }
 
   strong {
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 }
@@ -1395,14 +1461,14 @@ function openModrinth() {
   }
 
   strong {
-    font-size: 0.9rem;
+    font-size: $font-sm;
     font-weight: 650;
   }
 }
 
 .version-status {
   flex: 0 0 auto;
-  font-size: 0.62rem;
+  font-size: $font-2xs;
   font-weight: 600;
 
   &.success {
@@ -1423,13 +1489,13 @@ function openModrinth() {
   flex-wrap: wrap;
   gap: $space-md;
   color: $color-text-muted;
-  font-size: 0.65rem;
+  font-size: $font-2xs;
 }
 
 .version-note {
   color: $color-text-muted;
-  font-size: 0.68rem;
-  line-height: 1.4;
+  font-size: $font-2xs;
+  line-height: $font-line-normal;
 }
 
 .category-area {
@@ -1468,7 +1534,7 @@ function openModrinth() {
   }
 
   strong {
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 }
@@ -1487,7 +1553,7 @@ function openModrinth() {
   border: 1px solid transparent;
   border-radius: $radius-md;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: $font-xs;
   cursor: pointer;
 
   &:focus-visible {

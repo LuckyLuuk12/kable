@@ -52,7 +52,7 @@ pub struct AppearanceSettings {
     pub theme: Option<String>,
     pub language: Language,
 
-    /// Selected icon template ID. `None` uses the default one, Lucide.
+    /// Selected icon template ID. `None` uses the default one, Pixel Icons.
     pub icon_template: Option<String>,
     pub custom_icon_templates: Vec<IconTemplate>,
     pub sound_settings: SoundSettings,

@@ -13,11 +13,13 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             // #region Accounts
             api::start_authentication,
             api::complete_authentication,
+            api::cancel_authentication,
             api::list_accounts,
             api::add_account,
             api::remove_account,
             api::set_active_account,
             api::get_active_account,
+            api::refresh_account,
             // #endregion Accounts
             // #region Cache
             api::list_entries,
@@ -67,6 +69,7 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             api::modify_profile,
             api::list_loader_versions,
             api::delete_profile,
+            api::get_removed_profile_statistics,
             api::get_versions,
             api::refresh_versions,
             api::toggle_project,
@@ -84,6 +87,8 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             api::add_project_to_profile,
             api::check_for_update,
             api::check_for_updates,
+            api::get_project_versions,
+            api::get_latest_compatible_version,
             api::update_project,
             api::update_all_projects,
             api::check_mod_compatibility,
@@ -101,6 +106,7 @@ pub fn generate() -> Result<(), Box<dyn std::error::Error>> {
             api::toggle_like,
             // #endregion Projects
             // #region Skins
+            api::load_skins,
             api::get_player_profile,
             api::get_current_skin_info,
             api::get_all_account_skins,

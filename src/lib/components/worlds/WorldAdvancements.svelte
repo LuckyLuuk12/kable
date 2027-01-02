@@ -312,7 +312,7 @@ $effect(() => {
   color: $color-text-muted;
   font-size: $font-lg;
   transform: rotate(0deg);
-  transition: transform 0.15s ease;
+  transition: transform $motion-sm $motion-ease-in-out;
 
   &.open {
     transform: rotate(90deg);
@@ -320,7 +320,7 @@ $effect(() => {
 }
 
 .details {
-  padding: 0 $space-lg $space-md calc($space-lg + 1.25rem + $space-md);
+  padding: 0 $space-lg $space-md calc($space-lg + $space-lg + $space-md);
 }
 
 .criteria {

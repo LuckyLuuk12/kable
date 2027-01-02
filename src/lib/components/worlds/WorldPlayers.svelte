@@ -182,8 +182,8 @@ p {
 
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 }
 
 .player:hover {

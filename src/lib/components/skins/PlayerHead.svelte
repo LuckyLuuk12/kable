@@ -133,8 +133,8 @@ canvas.canvas-hidden {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--color-accent), var(--primary-600));
-  color: white;
+  background: linear-gradient(135deg, $color-accent, $color-accent-active);
+  color: $color-text;
   border-radius: 50%;
 }
 </style>

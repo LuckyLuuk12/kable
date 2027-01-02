@@ -51,7 +51,7 @@ async function openUrl(url: string) {
   margin-bottom: $space-sm;
   border-radius: $radius-lg;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: $shadows-3;
 
   &::after {
     content: "";
@@ -81,7 +81,7 @@ async function openUrl(url: string) {
   .banner-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.5) 100%);
+    background: linear-gradient(to bottom, color-mix(in srgb, $color-overlay 50%, transparent), $color-overlay);
   }
 
   .banner-content {
@@ -96,11 +96,11 @@ async function openUrl(url: string) {
     .banner-actions {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 1.5rem;
+      gap: $space-xl;
 
       width: 100%;
       max-width: 1200px;
-      padding: 0 2rem;
+      padding: 0 $space-2xl;
 
       justify-items: center;
 
@@ -109,23 +109,23 @@ async function openUrl(url: string) {
         flex-direction: row;
         align-items: center;
         justify-content: center;
-        gap: 0.75rem;
+        gap: $space-md;
 
         max-width: fit-content;
-        padding: 0.5rem 1rem;
+        padding: $space-sm $space-lg;
 
         border: none;
-        border-radius: 0.5rem;
+        border-radius: $radius-lg;
 
         font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif !important;
-        font-size: 1rem;
+        font-size: $font-md;
         font-weight: 900;
         text-decoration: none;
 
         cursor: pointer;
 
-        transition: all 0.2s ease;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        transition: all $motion-md $motion-ease-in-out;
+        box-shadow: $shadows-2;
         backdrop-filter: blur(2px);
 
         :global(.button-image) {
@@ -137,7 +137,7 @@ async function openUrl(url: string) {
 
         &:hover {
           transform: translateY(-2px);
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+          box-shadow: $shadows-4;
         }
 
         &:active {
@@ -146,7 +146,7 @@ async function openUrl(url: string) {
 
         &.primary {
           background: #230f2c;
-          color: var(--text);
+          color: $color-text;
 
           &:hover {
             background: rgba(#230f2c, 0.7);
@@ -155,7 +155,7 @@ async function openUrl(url: string) {
 
         &.secondary {
           background: #db8b12;
-          color: var(--text);
+          color: $color-text;
 
           &:hover {
             background: rgba(#db8b12, 0.7);
@@ -164,8 +164,8 @@ async function openUrl(url: string) {
 
         &.kofi {
           background: #13c3a8;
-          color: var(--text);
-          border: 1px solid color-mix(in srgb, #13c3a8, 70%, transparent);
+          color: $color-text;
+          border: 1px solid color-mix(in srgb, #13c3a8 70%, transparent);
 
           &:hover {
             background: rgba(#13c3a8, 0.7);
@@ -185,10 +185,10 @@ async function openUrl(url: string) {
 
       display: flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: $space-xs;
 
-      color: color-mix(in srgb, var(--text), 70%, transparent);
-      font-size: 0.75rem;
+      color: color-mix(in srgb, $color-text 70%, transparent);
+      font-size: $font-xs;
 
       .recruitment-text {
         font-weight: 400;
@@ -200,13 +200,13 @@ async function openUrl(url: string) {
         background: none;
         border: none;
 
-        color: var(--text);
-        font-size: 0.75rem;
+        color: $color-text;
+        font-size: $font-xs;
         font-weight: 500;
         text-decoration: underline;
 
         cursor: pointer;
-        transition: color 0.2s ease;
+        transition: color $motion-md $motion-ease-in-out;
 
         &:hover {
           color: $color-accent;

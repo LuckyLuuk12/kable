@@ -171,13 +171,13 @@ function details(activity: Activity): string {
   align-items: center;
   justify-content: center;
   min-height: 1.75rem;
-  padding: 0.25rem 0.5rem;
+  padding: $space-xs $space-sm;
   border: none;
   border-radius: $radius-md;
   background: transparent;
   color: $color-text;
   cursor: pointer;
-  transition: background 0.2s ease;
+  transition: background $motion-md $motion-ease-in-out;
 
   &:hover {
     background: $color-hover;
@@ -195,7 +195,7 @@ function details(activity: Activity): string {
   position: relative;
   width: 100%;
   height: 0.375rem;
-  border-radius: 999px;
+  border-radius: $radius-round;
   background: color-mix(in srgb, $color-text 18%, transparent);
   overflow: hidden;
 }
@@ -205,7 +205,7 @@ function details(activity: Activity): string {
   height: 100%;
   border-radius: inherit;
   background: $color-accent;
-  transition: width 0.15s linear;
+  transition: width $motion-sm linear;
 }
 
 .bar.failed .fill {
@@ -215,34 +215,34 @@ function details(activity: Activity): string {
 .bar.indeterminate .fill {
   position: absolute;
   width: 35%;
-  animation: slide 1.2s ease-in-out infinite;
+  animation: slide 1.2s $motion-ease-in-out infinite;
 }
 
 .tray-dropdown {
   position: absolute;
-  top: calc(100% + 0.5rem);
+  top: calc(100% + $space-sm);
   right: 0;
   z-index: 10001;
   display: flex;
   flex-direction: column;
-  width: 360px;
+  width: $layout-container-2;
   max-height: 500px;
   border: 1px solid $color-border;
   border-radius: $radius-md;
   background: $color-surface-3;
-  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.2);
+  box-shadow: $shadows-5;
 }
 
 .tray-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.25rem;
+  padding: $space-lg $space-lg;
   border-bottom: 1px solid $color-border;
 
   h3 {
     margin: 0;
-    font-size: 1rem;
+    font-size: $font-md;
     font-weight: 600;
     color: $color-text;
   }
@@ -251,13 +251,13 @@ function details(activity: Activity): string {
 .clear-btn {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
+  gap: $space-xs;
+  padding: $space-xs $space-sm;
   border: none;
   border-radius: $radius-sm;
   background: transparent;
   color: $color-text-muted;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   cursor: pointer;
 
   &:hover {
@@ -268,15 +268,15 @@ function details(activity: Activity): string {
 .tray-content {
   flex: 1;
   overflow-y: auto;
-  padding: 0.5rem;
+  padding: $space-sm;
 }
 
 .activity {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.75rem;
-  font-size: 0.875rem;
+  gap: $space-xs;
+  padding: $space-md;
+  font-size: $font-sm;
 
   &.succeeded .status {
     color: $color-text-muted;
@@ -291,7 +291,7 @@ function details(activity: Activity): string {
 .downloads li {
   display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: $space-md;
 
   span:last-child {
     flex-shrink: 0;
@@ -314,7 +314,7 @@ function details(activity: Activity): string {
 .activity-info,
 .downloads {
   color: $color-text-muted;
-  font-size: 0.75rem;
+  font-size: $font-xs;
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -322,7 +322,7 @@ function details(activity: Activity): string {
 .downloads {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: $space-2xs;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -330,9 +330,9 @@ function details(activity: Activity): string {
 
 .empty-state {
   margin: 0;
-  padding: 2rem 1rem;
+  padding: $space-2xl $space-lg;
   color: $color-text-muted;
-  font-size: 0.875rem;
+  font-size: $font-sm;
   text-align: center;
 }
 

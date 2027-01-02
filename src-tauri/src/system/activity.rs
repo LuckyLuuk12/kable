@@ -356,6 +356,20 @@ pub fn skip(size: Option<u64>) {
     }
 }
 
+/// Counts one planned item as finished, for work that is not a [`Transfer`].
+///
+/// Does nothing when the current phase has no plan, or has finished it already.
+pub fn done() {
+    if let Some(id) = current() {
+        change_entry(id, |entry| {
+            if entry.planned_files > 0 {
+                entry.planned_files -= 1;
+                entry.files_done += 1;
+            }
+        });
+    }
+}
+
 /// Lists all activities, newest first.
 pub fn list() -> Vec<Activity> {
     registry().snapshot()
@@ -407,6 +421,17 @@ impl Transfer {
 
                 if let Some(transfer) = entry.transfers.iter_mut().find(|transfer| transfer.id == transfer_id) {
                     transfer.received += bytes as u64;
+                }
+            });
+        }
+    }
+
+    /// Corrects the size, for downloads that only tell it after they started.
+    pub fn set_size(&self, size: u64) {
+        if let Some((activity_id, transfer_id)) = self.ids {
+            change_entry(activity_id, |entry| {
+                if let Some(transfer) = entry.transfers.iter_mut().find(|transfer| transfer.id == transfer_id) {
+                    transfer.size = Some(size);
                 }
             });
         }
@@ -495,6 +520,27 @@ mod tests {
             first.advance(10);
             first.finish();
             assert_eq!(find("unknown sizes").progress, Some(0.25));
+            Ok(())
+        })
+        .await;
+
+        assert_eq!(result, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn planned_items_without_a_download_are_counted() {
+        let result = run("items", async {
+            done();
+            assert_eq!(find("items").files_total, 0, "without a plan there is nothing to count");
+
+            phase("Checking");
+            plan(4, 0);
+            done();
+            assert_eq!(find("items").progress, Some(0.25));
+
+            let transfer = Transfer::start("download", None, None);
+            transfer.set_size(10);
+            assert_eq!(find("items").downloads[0].bytes_total, Some(10.0));
             Ok(())
         })
         .await;

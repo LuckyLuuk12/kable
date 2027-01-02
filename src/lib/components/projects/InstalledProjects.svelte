@@ -508,7 +508,7 @@ let projectLabel = $derived(projectType === "mod" ? "mods" : projectType === "re
 
   label {
     color: $color-text-muted;
-    font-size: 0.8rem;
+    font-size: $font-xs;
   }
 }
 
@@ -527,7 +527,7 @@ input {
 .refresh-status {
   margin: 0 0 $space-sm;
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .project-group {
@@ -550,13 +550,13 @@ input {
 }
 
 .group-title {
-  font-size: 1rem;
+  font-size: $font-md;
   font-weight: 600;
 }
 
 .group-count {
   color: $color-text-muted;
-  font-size: 0.8rem;
+  font-size: $font-xs;
 }
 
 .grid {
@@ -577,7 +577,7 @@ input {
   min-height: 240px;
   padding: $space-xl;
   color: $color-text-muted;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   text-align: center;
 
   p {

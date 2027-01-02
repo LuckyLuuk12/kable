@@ -1,4 +1,5 @@
 use crate::features::accounts::skins;
+use crate::system::activity;
 
 use api_types::auth::KableAccount;
 use api_types::skins::{AccountCape, AccountSkin, CurrentSkin, PlayerProfile, SkinModel, SkinUploadConfig, SkinUploadResponse};
@@ -7,6 +8,16 @@ use api_types::skins::{AccountCape, AccountSkin, CurrentSkin, PlayerProfile, Ski
 #[specta::specta]
 pub async fn get_player_profile(account: KableAccount) -> Result<PlayerProfile, String> {
     skins::get_player_profile(account).await
+}
+
+/// Loads everything about the skins of an account: its profile, the skin it wears, and the skins saved on this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn load_skins(account: KableAccount) -> Result<(PlayerProfile, CurrentSkin, Vec<AccountSkin>), String> {
+    activity::run("Loading skins", async {
+        tokio::try_join!(skins::get_player_profile(account.clone()), skins::get_current_skin_info(account), skins::get_local_skins())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -53,13 +64,13 @@ pub async fn remove_skin_by_id(skin_id: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_account_skin(skin_id: String) -> Result<(), String> {
-    skins::apply_account_skin(skin_id).await
+    activity::run("Applying skin", skins::apply_account_skin(skin_id)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn change_skin_model(new_model: SkinModel) -> Result<(), String> {
-    skins::change_skin_model(new_model).await
+    activity::run("Changing skin model", skins::change_skin_model(new_model)).await
 }
 
 #[tauri::command]
@@ -71,7 +82,7 @@ pub async fn get_active_cape() -> Result<Option<AccountCape>, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn apply_cape(cape_id: Option<String>) -> Result<(), String> {
-    skins::apply_cape(cape_id).await
+    activity::run("Changing cape", skins::apply_cape(cape_id)).await
 }
 
 #[tauri::command]

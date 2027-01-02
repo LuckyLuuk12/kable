@@ -331,8 +331,8 @@ function cancel(): void {
 .dependency-dialog {
   display: flex;
   flex-direction: column;
-  width: min(calc(var(--layout-container-4) + 2 * var(--space-5)), calc(100vw - var(--space-6)));
-  max-height: min(calc(var(--layout-container-5) + 5 * var(--space-1)), calc(100vh - 1.5 * var(--space-6)));
+  width: min(calc($layout-container-4 + 2 * $space-5), calc(100vw - $space-6));
+  max-height: min(calc($layout-container-5 + 5 * $space-1), calc(100vh - 1.5 * $space-6));
   overflow: hidden;
   color: $color-text;
   background: $color-surface-1;
@@ -357,9 +357,9 @@ function cancel(): void {
 .eyebrow {
   margin-bottom: $space-2;
   color: $color-text-muted;
-  font-size: 10px;
+  font-size: $font-2xs;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: $font-tracking-wider;
 }
 
 h2,
@@ -369,17 +369,17 @@ p {
 }
 
 h2 {
-  font-size: 22px;
+  font-size: $font-2xl;
   font-weight: 650;
-  letter-spacing: -0.025em;
+  letter-spacing: $font-tracking-tight;
 }
 
 .description {
-  max-width: calc(var(--layout-container-3) + 2 * var(--space-5));
+  max-width: calc($layout-container-3 + 2 * $space-5);
   margin-top: $space-2;
   color: $color-text-muted;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: $font-sm;
+  line-height: $font-line-normal;
 }
 
 .icon-button {
@@ -393,7 +393,7 @@ h2 {
   border: 1px solid transparent;
   border-radius: $space-2;
   cursor: pointer;
-  font-size: 24px;
+  font-size: $font-2xl;
   line-height: 1;
 
   &:hover:not(:disabled) {
@@ -421,12 +421,12 @@ h2 {
 
 .summary-label {
   color: $color-text-muted;
-  font-size: 11px;
+  font-size: $font-2xs;
 }
 
 .summary-project strong {
   overflow: hidden;
-  font-size: 13px;
+  font-size: $font-sm;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -434,11 +434,11 @@ h2 {
 
 .summary-version {
   color: $color-text-muted;
-  font-size: 11px;
+  font-size: $font-2xs;
 }
 
 .dependency-list {
-  min-height: calc(var(--layout-container-1) * 0.4);
+  min-height: calc($layout-container-1 * 0.4);
   overflow-y: auto;
   padding: $space-3 $space-5 $space-4;
 }
@@ -455,9 +455,9 @@ h2 {
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: $space-1 + 1px;
+  gap: $space-1;
   color: $color-text-muted;
-  font-size: 11px;
+  font-size: $font-2xs;
 }
 
 .legend-dot {
@@ -477,7 +477,7 @@ h2 {
 .legend-note {
   flex-basis: 100%;
   color: $color-placeholder;
-  font-size: 11px;
+  font-size: $font-2xs;
 }
 
 .dependency-tree {
@@ -504,9 +504,9 @@ h2 {
   border: 1px solid transparent;
   border-radius: $space-2;
   transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    opacity 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    opacity $motion-sm $motion-ease-in-out;
 
   &.selectable {
     cursor: pointer;
@@ -529,7 +529,7 @@ h2 {
 
 .dependency-checkbox {
   display: grid;
-  flex: 0 0 calc(var(--space-4) + 2px);
+  flex: 0 0 calc($space-4 + 2px);
   place-items: center;
 }
 
@@ -558,7 +558,7 @@ h2 {
 
 .dependency-name {
   overflow: hidden;
-  font-size: 13px;
+  font-size: $font-sm;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -568,10 +568,10 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space-1) + 2px);
+  gap: calc($space-1 + $space-2xs);
   margin-top: $space-1;
   color: $color-text-muted;
-  font-size: 11px;
+  font-size: $font-2xs;
 }
 
 .meta-separator {
@@ -582,8 +582,8 @@ h2 {
   overflow: hidden;
   margin-top: $space-1;
   color: $color-placeholder;
-  font-family: monospace;
-  font-size: 10px;
+  font-family: $font-mono;
+  font-size: $font-2xs;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -592,8 +592,8 @@ h2 {
   flex: 0 0 auto;
   padding: $space-1 $space-2;
   border: 1px solid $color-border;
-  border-radius: calc(var(--space-1) + 1px);
-  font-size: 10px;
+  border-radius: calc($space-1 + $radius-sm);
+  font-size: $font-2xs;
   font-weight: 600;
 }
 
@@ -625,13 +625,13 @@ h2 {
   text-align: center;
 
   h3 {
-    font-size: 15px;
+    font-size: $font-md;
   }
 
   p {
     margin-top: $space-2;
     color: $color-text-muted;
-    font-size: 12px;
+    font-size: $font-xs;
   }
 }
 
@@ -642,11 +642,11 @@ h2 {
   background: $color-error-muted;
   border: 1px solid $color-error;
   border-radius: $space-2;
-  font-size: 12px;
+  font-size: $font-xs;
 
   p {
     margin-top: $space-1;
-    line-height: 1.5;
+    line-height: $font-line-normal;
   }
 }
 
@@ -664,9 +664,9 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: calc(var(--space-1) + 1px);
+  gap: $space-1;
   color: $color-text-muted;
-  font-size: 12px;
+  font-size: $font-xs;
 
   strong {
     color: $color-text;
@@ -685,18 +685,18 @@ h2 {
   align-items: center;
   justify-content: center;
   gap: $space-2;
-  min-height: calc(var(--space-6) + var(--space-1));
+  min-height: calc($space-6 + $space-1);
   padding: 0 $space-3;
   border: 1px solid transparent;
-  border-radius: calc(var(--space-2) - 1px);
+  border-radius: calc($space-2 - $radius-sm);
   font: inherit;
-  font-size: 12px;
+  font-size: $font-xs;
   font-weight: 600;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    border-color 120ms ease,
-    opacity 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out,
+    opacity $motion-sm $motion-ease-in-out;
 
   &:disabled {
     cursor: not-allowed;
@@ -752,8 +752,8 @@ h2 {
 
 @media (max-width: 560px) {
   .dependency-dialog {
-    width: calc(100vw - var(--space-5));
-    max-height: calc(100vh - var(--space-6));
+    width: calc(100vw - $space-5);
+    max-height: calc(100vh - $space-6);
   }
 
   .dialog-header {

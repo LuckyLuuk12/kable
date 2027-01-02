@@ -18,12 +18,12 @@ import NotificationToast from "./NotificationToast.svelte";
 <style lang="scss">
 .notification-container {
   position: fixed;
-  top: 1.5rem;
-  right: 1.5rem;
+  top: $space-xl;
+  right: $space-xl;
   z-index: 10000;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: $space-md;
   pointer-events: none;
 
   > :global(*) {

@@ -55,29 +55,29 @@ async function launch() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: $space-md;
 }
 
 .play-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
+  gap: $space-md;
 
   width: 20rem;
-  padding: 1rem 2rem;
+  padding: $space-lg $space-2xl;
 
   background: $color-accent;
   color: $color-text;
 
   border: none;
-  border-radius: 0.75rem;
+  border-radius: $radius-xl;
 
-  font-size: 1.1rem;
+  font-size: $font-lg;
   font-weight: 600;
 
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all $motion-md $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-accent-hover;
@@ -92,35 +92,35 @@ async function launch() {
 }
 
 .no-installations {
-  margin: 1rem 0 0;
+  margin: $space-lg 0 0;
 
   color: $color-placeholder;
-  font-size: 0.875rem;
+  font-size: $font-sm;
 }
 
 .launch-status {
-  margin: 1rem 0 0;
-  padding: 0.75rem 1rem;
+  margin: $space-lg 0 0;
+  padding: $space-md $space-lg;
 
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--color-success), 30%, transparent);
+  border-radius: $radius-lg;
+  border: 1px solid color-mix(in srgb, $color-success 30%, transparent);
 
-  background: color-mix(in srgb, var(--color-success), 10%, transparent);
+  background: color-mix(in srgb, $color-success 10%, transparent);
   color: $color-success;
 
-  font-size: 0.875rem;
+  font-size: $font-sm;
 
   &.error {
-    background: color-mix(in srgb, var(--color-error), 10%, transparent);
+    background: color-mix(in srgb, $color-error 10%, transparent);
     color: $color-error;
-    border-color: color-mix(in srgb, var(--color-error), 30%, transparent);
+    border-color: color-mix(in srgb, $color-error 30%, transparent);
   }
 }
 
 @media (max-width: 768px) {
   .play-section {
-    padding-left: 1rem;
-    padding-right: 1rem;
+    padding-left: $space-lg;
+    padding-right: $space-lg;
   }
 
   .play-button {

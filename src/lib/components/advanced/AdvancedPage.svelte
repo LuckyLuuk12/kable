@@ -95,12 +95,12 @@ let currentTab: "symlinks" | "cache" | "metrics" | "other" = $state("symlinks");
   background: transparent;
   color: $color-text-muted;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: $font-sm;
   cursor: pointer;
   transition:
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    background $motion-sm $motion-ease-in-out,
+    color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-hover;
@@ -149,7 +149,7 @@ let currentTab: "symlinks" | "cache" | "metrics" | "other" = $state("symlinks");
 
   h2 {
     color: $color-text;
-    font-size: 1.1rem;
+    font-size: $font-lg;
   }
 }
 </style>

@@ -389,36 +389,36 @@ function cancelEdit() {
   height: min(92vh, 1000px);
   max-height: 92vh;
   min-height: 0;
-  padding: 1.25rem;
+  padding: $space-lg;
   overflow: hidden;
 
   color: $color-text;
   background: $color-surface-1;
   border-radius: $radius-md;
-  box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.3);
+  box-shadow: $shadows-5;
 
   .modal-header {
     flex: 0 0 auto;
-    padding-bottom: 0.9rem;
-    margin-bottom: 1rem;
+    padding-bottom: $space-lg;
+    margin-bottom: $space-lg;
     border-bottom: 1px solid color-mix(in srgb, $color-text-muted 22%, transparent);
 
     h2 {
       margin: 0;
-      font-size: 1.2rem;
+      font-size: $font-xl;
       font-weight: 650;
     }
   }
 
   .error-message {
     flex: 0 0 auto;
-    padding: 0.7rem 0.9rem;
-    margin-bottom: 0.85rem;
+    padding: $space-md $space-lg;
+    margin-bottom: $space-md;
     border: 1px solid color-mix(in srgb, $color-error 35%, transparent);
     border-radius: $radius-md;
     background: color-mix(in srgb, $color-error 10%, transparent);
     color: $color-error;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 
   .profile-grid {
@@ -434,7 +434,7 @@ function cancelEdit() {
       "actions actions actions";
     grid-template-rows: minmax(0, 1fr) auto auto;
     align-items: stretch;
-    gap: 1rem;
+    gap: $space-lg;
 
     min-width: 0;
     min-height: 0;
@@ -449,7 +449,7 @@ function cancelEdit() {
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
-    padding: 1rem;
+    padding: $space-lg;
     border: 1px solid color-mix(in srgb, $color-text-muted 18%, transparent);
     border-radius: $radius-md;
     background: color-mix(in srgb, $color-surface-2 35%, transparent);
@@ -457,7 +457,7 @@ function cancelEdit() {
 
   .basic-settings {
     grid-area: basic;
-    gap: 1rem;
+    gap: $space-lg;
     min-height: 0;
     overflow: hidden;
   }
@@ -467,7 +467,7 @@ function cancelEdit() {
     flex: 0 0 auto;
     grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
     align-items: center;
-    gap: 0.55rem;
+    gap: $space-sm;
     min-width: 0;
   }
 
@@ -525,13 +525,13 @@ function cancelEdit() {
     min-width: 0;
     height: 2.25rem;
     box-sizing: border-box;
-    padding: 0.4rem 0.6rem;
+    padding: $space-sm $space-sm;
     border: 1px solid color-mix(in srgb, $color-text-muted 25%, transparent);
     border-radius: $radius-md;
     background: $color-surface-1;
     color: $color-text;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: $font-sm;
     font-weight: 600;
 
     &:focus {
@@ -542,7 +542,7 @@ function cancelEdit() {
 
   .label-text {
     color: $color-text;
-    font-size: 0.8rem;
+    font-size: $font-xs;
     font-weight: 600;
   }
 
@@ -550,10 +550,10 @@ function cancelEdit() {
   .form-field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: $space-sm;
     min-width: 0;
     max-width: 100%;
-    font-size: 0.85rem;
+    font-size: $font-sm;
   }
 
   .description-field {
@@ -575,7 +575,7 @@ function cancelEdit() {
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding: 0.6rem 0.7rem;
+    padding: $space-sm $space-md;
     border: 1px solid color-mix(in srgb, $color-text-muted 25%, transparent);
     border-radius: $radius-md;
     background: $color-surface-1;
@@ -607,7 +607,7 @@ function cancelEdit() {
     min-height: 0;
     resize: none;
     overflow: auto;
-    line-height: 1.45;
+    line-height: $font-line-normal;
   }
 
   .favorite-button {
@@ -650,12 +650,12 @@ function cancelEdit() {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: $space-md;
     min-width: 0;
   }
 
   .optional-heading {
-    padding-bottom: 0.75rem;
+    padding-bottom: $space-md;
     border-bottom: 1px solid color-mix(in srgb, $color-text-muted 15%, transparent);
   }
 
@@ -663,10 +663,10 @@ function cancelEdit() {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 0.85rem;
+    gap: $space-md;
     min-width: 0;
     min-height: 0;
-    padding-top: 0.85rem;
+    padding-top: $space-md;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -675,8 +675,8 @@ function cancelEdit() {
 
   .field-description {
     color: $color-text-muted;
-    font-size: 0.75rem;
-    line-height: 1.4;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
   }
 
   .java-args-input {
@@ -684,8 +684,8 @@ function cancelEdit() {
     min-height: 6.5rem;
     max-height: 6.5rem;
     flex: 0 0 auto;
-    font-family: "Cascadia Code", "Fira Code", monospace;
-    font-size: 0.8rem;
+    font-family: $font-mono;
+    font-size: $font-xs;
   }
 
   .parameters-input {
@@ -693,8 +693,8 @@ function cancelEdit() {
     min-height: 12rem;
     max-height: 12rem;
     flex: 0 0 auto;
-    font-family: "Cascadia Code", "Fira Code", monospace;
-    font-size: 0.8rem;
+    font-family: $font-mono;
+    font-size: $font-xs;
   }
 
   .advanced-field {
@@ -715,7 +715,7 @@ function cancelEdit() {
       flex: 0 0 auto;
       width: $space-lg;
       height: $space-2xl;
-      margin: 3px 0 0;
+      margin: $space-2xs 0 0;
       accent-color: $color-accent;
     }
   }
@@ -733,8 +733,8 @@ function cancelEdit() {
 
   .pack-merging-description {
     color: $color-text-muted;
-    font-size: 0.875rem;
-    line-height: 1.4;
+    font-size: $font-sm;
+    line-height: $font-line-normal;
   }
 
   .ram-allocation-section {
@@ -760,14 +760,14 @@ function cancelEdit() {
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    gap: $space-sm;
     min-height: 2rem;
-    padding: 0.35rem 0.6rem;
+    padding: $space-xs $space-sm;
     border: 1px solid color-mix(in srgb, $color-text-muted 25%, transparent);
     border-radius: $radius-md;
     background: $color-surface-1;
     color: $color-text;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     cursor: pointer;
 
     &:hover {
@@ -783,8 +783,8 @@ function cancelEdit() {
     min-width: 0;
     min-height: 0;
     height: 0;
-    margin: 0.75rem 0 0;
-    padding: 0.8rem;
+    margin: $space-md 0 0;
+    padding: $space-md;
     box-sizing: border-box;
 
     overflow: auto;
@@ -794,9 +794,9 @@ function cancelEdit() {
     border-radius: $radius-md;
     background: $color-surface-1;
 
-    font-family: "Cascadia Code", "Fira Code", monospace;
-    font-size: 0.74rem;
-    line-height: 1.55;
+    font-family: $font-mono;
+    font-size: $font-xs;
+    line-height: $font-line-normal;
     white-space: pre;
     tab-size: 2;
 
@@ -807,23 +807,23 @@ function cancelEdit() {
     }
 
     :global(.json-key) {
-      color: #8ab4f8;
+      color: $color-blue;
     }
 
     :global(.json-string) {
-      color: #a8d08d;
+      color: $color-green;
     }
 
     :global(.json-number) {
-      color: #f6c177;
+      color: $color-yellow;
     }
 
     :global(.json-boolean) {
-      color: #d19a66;
+      color: $color-orange;
     }
 
     :global(.json-null) {
-      color: #c586c0;
+      color: $color-purple;
     }
   }
 
@@ -831,24 +831,24 @@ function cancelEdit() {
     grid-area: actions;
     display: flex;
     justify-content: flex-end;
-    gap: 0.75rem;
-    padding-top: 0.85rem;
+    gap: $space-md;
+    padding-top: $space-md;
     border-top: 1px solid color-mix(in srgb, $color-text-muted 18%, transparent);
 
     button {
       min-width: 6.5rem;
       height: 2.4rem;
-      padding: 0.45rem 1.25rem;
+      padding: $space-sm $space-lg;
       border: 1px solid transparent;
       border-radius: $radius-md;
-      font-size: 0.9rem;
+      font-size: $font-sm;
       font-weight: 550;
       cursor: pointer;
       transition:
-        background 120ms ease,
-        border-color 120ms ease,
-        opacity 120ms ease,
-        transform 120ms ease;
+        background $motion-sm $motion-ease-in-out,
+        border-color $motion-sm $motion-ease-in-out,
+        opacity $motion-sm $motion-ease-in-out,
+        transform $motion-sm $motion-ease-in-out;
 
       &:active:not(:disabled) {
         transform: translateY(1px);
@@ -925,7 +925,7 @@ function cancelEdit() {
     width: 95vw;
     height: 94vh;
     max-height: 94vh;
-    padding: 0.85rem;
+    padding: $space-md;
 
     .profile-grid {
       grid-template-columns: minmax(0, 1fr);
@@ -936,7 +936,7 @@ function cancelEdit() {
         "preview"
         "actions";
       grid-template-rows: auto minmax(18rem, auto) auto minmax(22rem, auto) auto;
-      gap: 0.75rem;
+      gap: $space-md;
     }
 
     .basic-settings {

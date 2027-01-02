@@ -7,6 +7,8 @@ export const commands = {
 	startAuthentication: () => typedError<DeviceCodeResponse, string>(__TAURI_INVOKE("start_authentication")),
 	/**  Waits until the user has confirmed the code in their browser, and adds their account. */
 	completeAuthentication: (deviceCode: string) => typedError<KableAccount, string>(__TAURI_INVOKE("complete_authentication", { deviceCode })),
+	/**  Stops waiting for the user to confirm a code. */
+	cancelAuthentication: (deviceCode: string) => typedError<null, string>(__TAURI_INVOKE("cancel_authentication", { deviceCode })),
 	listAccounts: () => typedError<KableAccount[], string>(__TAURI_INVOKE("list_accounts")),
 	/**  Adds an account that is not from this API: those come without the tokens that have to be saved. */
 	addAccount: (account: KableAccount) => typedError<null, string>(__TAURI_INVOKE("add_account", { account })),
@@ -34,6 +36,12 @@ export const commands = {
 	user_properties: null[],
 	username: string,
 } | null, string>(__TAURI_INVOKE("get_active_account")),
+	/**
+	 *  Refreshes an account now, and checks the servers of Microsoft and Mojang.
+	 * 
+	 *  That refreshing failed is part of the result, because the state of the servers explains it.
+	 */
+	refreshAccount: (localId: string) => typedError<AccountRefresh, string>(__TAURI_INVOKE("refresh_account", { localId })),
 	listEntries: () => typedError<CacheEntryInfo[], string>(__TAURI_INVOKE("list_entries")),
 	invalidateEntry: (path: string) => typedError<null, string>(__TAURI_INVOKE("invalidate_entry", { path })),
 	invalidateNamespace: (namespace: string) => typedError<null, string>(__TAURI_INVOKE("invalidate_namespace", { namespace })),
@@ -101,6 +109,8 @@ export const commands = {
 	/**  Lists the versions a profile's mod loader can be changed to, newest first. */
 	listLoaderVersions: (profile: KableProfile) => typedError<ProfileVersion[], string>(__TAURI_INVOKE("list_loader_versions", { profile })),
 	deleteProfile: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_profile", { id })),
+	/**  Lists what is kept of removed profiles, for the total statistics. */
+	getRemovedProfileStatistics: () => typedError<RemovedProfileStatistics[], string>(__TAURI_INVOKE("get_removed_profile_statistics")),
 	getVersions: () => typedError<Versions, string>(__TAURI_INVOKE("get_versions")),
 	refreshVersions: () => typedError<Versions, string>(__TAURI_INVOKE("refresh_versions")),
 	toggleProject: (profile: KableProfile, kableProject: KableProject) => typedError<KableProfile, string>(__TAURI_INVOKE("toggle_project", { profile, kableProject })),
@@ -121,7 +131,43 @@ export const commands = {
 	removeProject: (profile: KableProfile, kableProject: KableProject) => typedError<KableProject, string>(__TAURI_INVOKE("remove_project", { profile, kableProject })),
 	addProjectToProfile: (profile: KableProfile, project: Project, versionId: string | null) => typedError<KableProject, string>(__TAURI_INVOKE("add_project_to_profile", { profile, project, versionId })),
 	checkForUpdate: (kableProfile: KableProfile, kableProject: KableProject) => typedError<UpdateMap[], string>(__TAURI_INVOKE("check_for_update", { kableProfile, kableProject })),
-	checkForUpdates: (profile: KableProfile, projectType: ProjectType) => typedError<UpdateMap[], string>(__TAURI_INVOKE("check_for_updates", { profile, projectType })),
+	checkForUpdates: (profile: KableProfile, projectType: ProjectType, forceRefresh: boolean) => typedError<UpdateMap[], string>(__TAURI_INVOKE("check_for_updates", { profile, projectType, forceRefresh })),
+	/**  Gets every version of a project, newest first. Projects in lists have only their installed version. */
+	getProjectVersions: (projectId: string) => typedError<ProjectVersion[], string>(__TAURI_INVOKE("get_project_versions", { projectId })),
+	/**  Finds the newest version of a project that a profile can use. */
+	getLatestCompatibleVersion: (profile: KableProfile, projectId: string, projectType: ProjectType) => typedError<{
+	/**  The name of this version */
+	name: string,
+	/**  The version number. Ideally will follow semantic versioning */
+	version_number: string,
+	/**  The changelog for this version */
+	changelog: string | null,
+	/**  A list of specific versions of projects that this version depends on */
+	dependencies: VersionDependency[] | null,
+	/**  A list of versions of Minecraft that this version supports */
+	game_versions: string[],
+	/**  The release channel for this version */
+	version_type: VersionType,
+	/**  The mod loaders that this version supports */
+	loaders: string[],
+	/**  Whether the version is featured or not */
+	featured: boolean,
+	status: Status | null,
+	requested_status: RequestedStatus | null,
+	/**  The ID of the version, encoded as a base62 string */
+	id: string,
+	/**  The ID of the project this version is for */
+	project_id: string,
+	/**  The ID of the author who published this version */
+	author_id: string,
+	date_published: string,
+	/**  The number of times this version has been downloaded */
+	downloads: number,
+	/**  A link to the changelog for this version. Always null, only kept for legacy compatibility. */
+	changelog_url: string | null,
+	/**  A list of files available for download for this version */
+	files: VersionFile[],
+} | null, string>(__TAURI_INVOKE("get_latest_compatible_version", { profile, projectId, projectType })),
 	updateProject: (profile: KableProfile, kableProject: KableProject, versionId: string | null) => typedError<KableProject, string>(__TAURI_INVOKE("update_project", { profile, kableProject, versionId })),
 	updateAllProjects: (profile: KableProfile, projectType: ProjectType) => typedError<KableProject[], string>(__TAURI_INVOKE("update_all_projects", { profile, projectType })),
 	checkModCompatibility: (profile: KableProfile) => typedError<CompatibilityReport, string>(__TAURI_INVOKE("check_mod_compatibility", { profile })),
@@ -137,6 +183,8 @@ export const commands = {
 	likeProject: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("like_project", { projectId, projectType })),
 	unlikeProject: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("unlike_project", { projectId, projectType })),
 	toggleLike: (projectId: string, projectType: ProjectType) => typedError<boolean, string>(__TAURI_INVOKE("toggle_like", { projectId, projectType })),
+	/**  Loads everything about the skins of an account: its profile, the skin it wears, and the skins saved on this computer. */
+	loadSkins: (account: KableAccount) => typedError<[PlayerProfile, CurrentSkin, AccountSkin[]], string>(__TAURI_INVOKE("load_skins", { account })),
 	getPlayerProfile: (account: KableAccount) => typedError<PlayerProfile, string>(__TAURI_INVOKE("get_player_profile", { account })),
 	getCurrentSkinInfo: (account: KableAccount) => typedError<CurrentSkin, string>(__TAURI_INVOKE("get_current_skin_info", { account })),
 	getAllAccountSkins: (account: KableAccount) => typedError<AccountSkin[], string>(__TAURI_INVOKE("get_all_account_skins", { account })),
@@ -208,6 +256,33 @@ export type AccountCape = {
 	alias: string | null,
 };
 
+/**  Why an account could not be refreshed, as far as it matters for what the user can do about it. */
+export type AccountProblem = 
+/**  None of the servers can be reached. */
+"offline" | 
+/**  A server of Microsoft or Mojang fails or does not answer. */
+"servers_down" | 
+/**  Too many attempts in a short time. */
+"rate_limited" | 
+/**  Microsoft no longer accepts the saved session, or there is none. */
+"sign_in_again" | 
+/**  The Microsoft account has no Xbox profile. */
+"no_xbox_profile" | 
+/**  The account of a child, that has to be added to a Microsoft family first. */
+"child_account" | 
+/**  The account has no Minecraft profile, for example because it does not own the game. */
+"no_minecraft_profile" | "unknown";
+
+/**  The outcome of refreshing an account on request. */
+export type AccountRefresh = {
+	account: KableAccount,
+	/**  Why the account could not be refreshed, or `None` when it was. */
+	problem: AccountProblem | null,
+	/**  The technical description of the problem. */
+	details: string | null,
+	servers: AuthServer[],
+};
+
 export type AccountSkin = {
 	id: string,
 	name: string,
@@ -265,11 +340,22 @@ export type AppearanceSettings = {
 	 */
 	theme?: string | null,
 	language?: Language,
-	/**  Selected icon template ID. `None` uses the default one, Lucide. */
+	/**  Selected icon template ID. `None` uses the default one, Pixel Icons. */
 	icon_template?: string | null,
 	custom_icon_templates?: IconTemplate[],
 	sound_settings?: SoundSettings,
 };
+
+/**  A server that is needed to sign in or to play online. */
+export type AuthServer = {
+	name: string,
+	host: string,
+	state: AuthServerState,
+};
+
+export type AuthServerState = "online" | 
+/**  It answers, but with errors. */
+"failing" | "unreachable";
 
 /**
  *  Persistent cache entry metadata suitable for frontend consumption.
@@ -772,6 +858,10 @@ export type Project = {
 	monetization_status: MonetizationStatus | null,
 	/**  The ID of the project */
 	project_id: string,
+	/**  The Minecraft versions that any version of the project supports */
+	game_versions?: string[],
+	/**  The mod loaders that any version of the project supports. Search results also have other categories in here */
+	loaders?: string[],
 	/**  The username of the project's author */
 	author: string,
 	/**  A list of the categories that the project has which are not secondary */
@@ -842,6 +932,17 @@ export type ProjectVersion = {
 export type Projects = {
 	enabled: string[],
 	disabled: string[],
+};
+
+/**  What is kept of a profile after it was removed */
+export type RemovedProfileStatistics = {
+	id: string,
+	name: string,
+	loader: LoaderKind,
+	last_used: string,
+	/**  Exported to TypeScript as a plain `number`, like that of a profile */
+	total_time_played_ms: number,
+	times_launched: number,
 };
 
 export type RequestedStatus = "listed" | "archived" | "draft" | "unlisted" | "other";

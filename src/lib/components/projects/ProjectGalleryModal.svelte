@@ -289,7 +289,7 @@ $effect(() => {
   h2 {
     margin: 0;
     overflow: hidden;
-    font-size: 1.1rem;
+    font-size: $font-lg;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -298,7 +298,7 @@ $effect(() => {
   span {
     flex: 0 0 auto;
     color: $color-text-muted;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     font-variant-numeric: tabular-nums;
   }
 }
@@ -311,7 +311,7 @@ $effect(() => {
   span {
     min-width: 42px;
     color: $color-text-muted;
-    font-size: 0.75rem;
+    font-size: $font-xs;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -327,7 +327,7 @@ $effect(() => {
     border-radius: $radius-md;
     background: $color-surface-2;
     color: $color-text;
-    font-size: 1.1rem;
+    font-size: $font-lg;
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -400,12 +400,12 @@ $effect(() => {
   border-radius: $radius-round;
   background: $color-surface-2;
   color: $color-text;
-  font-size: 1.8rem;
+  font-size: $font-3xl;
   line-height: 1;
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color $motion-sm $motion-ease-in-out,
+    border-color $motion-sm $motion-ease-in-out;
 
   &:hover:not(:disabled) {
     background: $color-surface-3;
@@ -437,7 +437,7 @@ $effect(() => {
     flex: 0 0 auto;
     width: 88px;
     height: 58px;
-    padding: 2px;
+    padding: $space-2xs;
     overflow: hidden;
     border: 1px solid $color-border;
     border-radius: $radius-md;
@@ -445,8 +445,8 @@ $effect(() => {
     cursor: pointer;
     opacity: 0.6;
     transition:
-      opacity 120ms ease,
-      border-color 120ms ease;
+      opacity $motion-sm $motion-ease-in-out,
+      border-color $motion-sm $motion-ease-in-out;
 
     &:hover {
       opacity: 0.9;

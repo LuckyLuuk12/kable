@@ -4,8 +4,9 @@
 
 use crate::features::accounts::{kable_account, management};
 use crate::integrations::mojang_api::auth;
+use crate::system::activity;
 
-use api_types::auth::{DeviceCodeResponse, KableAccount};
+use api_types::auth::{AccountRefresh, DeviceCodeResponse, KableAccount};
 
 #[tauri::command]
 #[specta::specta]
@@ -19,7 +20,15 @@ pub async fn start_authentication() -> Result<DeviceCodeResponse, String> {
 pub async fn complete_authentication(device_code: String) -> Result<KableAccount, String> {
     let token = auth::poll_authentication(device_code).await?;
 
-    kable_account::authenticate(token).await.map(without_tokens)
+    activity::run("Signing in", kable_account::authenticate(token)).await.map(without_tokens)
+}
+
+/// Stops waiting for the user to confirm a code.
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_authentication(device_code: String) -> Result<(), String> {
+    auth::cancel_authentication(&device_code);
+    Ok(())
 }
 
 #[tauri::command]
@@ -55,6 +64,17 @@ pub async fn set_active_account(account: KableAccount) -> Result<(), String> {
 #[specta::specta]
 pub async fn get_active_account() -> Result<Option<KableAccount>, String> {
     management::get_active_account().await.map(|account| account.map(without_tokens))
+}
+
+/// Refreshes an account now, and checks the servers of Microsoft and Mojang.
+///
+/// That refreshing failed is part of the result, because the state of the servers explains it.
+#[tauri::command]
+#[specta::specta]
+pub async fn refresh_account(local_id: String) -> Result<AccountRefresh, String> {
+    let refresh = activity::run("Refreshing account", management::refresh_account(&local_id)).await?;
+
+    Ok(AccountRefresh { account: without_tokens(refresh.account), ..refresh })
 }
 
 fn without_tokens(account: KableAccount) -> KableAccount {

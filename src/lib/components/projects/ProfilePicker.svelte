@@ -241,6 +241,7 @@ $effect(() => {
 <div class="profile-carousel" bind:this={carouselContainer} onwheel={handleWheel} onkeydown={handleKeydown} tabindex="-1" role="listbox">
   <div class="carousel-container">
     {#each sortedProfiles as item, index (item.id)}
+      {@const customIcon = app.profilesService.getCustomIcon(item)}
       {@const effects = getCarouselScale(index, selectedIndex >= 0 ? selectedIndex : 0, sortedProfiles.length)}
 
       {#if effects.visible}
@@ -276,8 +277,12 @@ $effect(() => {
           role="option"
           aria-selected={item.id === profileId}
         >
-          <div class="profile-icon">
-            <Image key={loaderImage[item.id]} />
+          <div class="profile-icon" title={item.version.loader}>
+            {#if customIcon}
+              <img src={customIcon} alt="" class="custom-icon" />
+            {:else}
+              <Image key={loaderImage[item.id]} />
+            {/if}
           </div>
 
           <div class="profile-meta">
@@ -348,11 +353,11 @@ $effect(() => {
   pointer-events: auto;
 
   transition:
-    transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    opacity 0.35s ease,
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform $motion-xl $motion-ease-out,
+    opacity $motion-xl $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    background-color $motion-md $motion-ease-in-out,
+    box-shadow $motion-md $motion-ease-in-out;
 
   &:hover {
     border-color: color-mix(in srgb, var(--loader-color) 45%, $color-border);
@@ -366,7 +371,7 @@ $effect(() => {
     background: color-mix(in srgb, var(--loader-color) 7%, $color-surface-2);
 
     box-shadow:
-      0 2px 8px rgba(0, 0, 0, 0.12),
+      $shadows-2,
       inset 0 0 0 1px color-mix(in srgb, var(--loader-color) 10%, transparent);
 
     &::before {
@@ -411,10 +416,10 @@ $effect(() => {
   color: var(--loader-color);
 
   transition:
-    width 0.25s ease,
-    height 0.25s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    width $motion-lg $motion-ease-in-out,
+    height $motion-lg $motion-ease-in-out,
+    background-color $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out;
 
   .profile-item.selected & {
     border-color: color-mix(in srgb, var(--loader-color) 45%, $color-border-muted);
@@ -423,6 +428,14 @@ $effect(() => {
 
     color: var(--loader-color);
   }
+}
+
+.custom-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
 }
 
 .profile-meta {
@@ -448,8 +461,8 @@ $effect(() => {
   white-space: nowrap;
 
   transition:
-    color 0.2s ease,
-    font-weight 0.2s ease;
+    color $motion-md $motion-ease-in-out,
+    font-weight $motion-md $motion-ease-in-out;
 
   .profile-item.selected & {
     color: var(--loader-color);
@@ -477,14 +490,14 @@ $effect(() => {
 
   font-size: calc(var(--carousel-font-size, 1) * 0.72em);
   font-weight: 500;
-  line-height: 1.2;
+  line-height: $font-line-tight;
 
   opacity: calc(0.75 + var(--carousel-opacity, 0) * 0.25);
 
   transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    background-color $motion-md $motion-ease-in-out,
+    border-color $motion-md $motion-ease-in-out,
+    color $motion-md $motion-ease-in-out;
 
   .profile-item.selected & {
     border-color: color-mix(in srgb, var(--loader-color) 35%, $color-border-muted);
